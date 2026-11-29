@@ -116,9 +116,9 @@ with st.sidebar:
     st.divider()
     st.markdown("### Resumo do Silício")
     st.caption("**Módulo:** `tt_um_neurochip_snn`")
-    st.caption("**Área:** `161,0 × 225,76 µm` (0,03635 mm²)")
-    st.caption("**Células:** `4.058` físicas / `1.689` Yosys")
-    st.caption("**Clock alvo:** `50 MHz` (WNS = 0,0 ns)")
+    st.caption(f"**Área:** `{METRICS['asic']['width_um']} × {METRICS['asic']['height_um']} µm` ({METRICS['asic']['area_mm2']} mm²)")
+    st.caption(f"**Células:** `{METRICS['asic']['cells_openlane']}` físicas / `{METRICS['asic']['cells_yosys']}` Yosys")
+    st.caption(f"**Clock alvo:** `{METRICS['asic']['clock_mhz']:.0f} MHz` (WNS = {METRICS['asic']['wns_ns']} ns)")
 
 # ==============================================================================
 # UTILITÁRIOS DE SIMULAÇÃO E PLOTLY
@@ -306,10 +306,10 @@ with tab2:
 with tab3:
     st.subheader("Aprovação Física (Signoff) — ASIC Sky130 (Tiny Tapeout 1×2)")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Área do Tile (1×2)", "161,0 × 225,76 µm", "0,03635 mm²")
-    c2.metric("Células Físicas (OpenLane)", "4.058", "vs. 1.689 lógicas Yosys")
-    c3.metric("Violações Magic DRC", "0", "Aprovado")
-    c4.metric("Temporização @ 50 MHz", "WNS = 0,0 ns", "TNS = 0,0 ns")
+    c1.metric(f"Área do Tile ({METRICS['asic']['tiles']})", f"{METRICS['asic']['width_um']} × {METRICS['asic']['height_um']} µm", f"{METRICS['asic']['area_mm2']} mm²")
+    c2.metric("Células Físicas (OpenLane)", f"{METRICS['asic']['cells_openlane']}", f"vs. {METRICS['asic']['cells_yosys']} lógicas Yosys")
+    c3.metric("Violações Magic DRC", str(METRICS["asic"]["drc_violations"]), "Aprovado")
+    c4.metric(f"Temporização @ {METRICS['asic']['clock_mhz']:.0f} MHz", f"WNS = {METRICS['asic']['wns_ns']} ns", f"TNS = {METRICS['asic']['tns_ns']} ns")
 
     layers_dir = ROOT / "docs" / "gds_layers"
     gds_img = ROOT / "docs" / "gds_die_layout.png"

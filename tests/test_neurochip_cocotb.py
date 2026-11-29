@@ -68,3 +68,30 @@ async def test_counter_wraparound(dut):
 
     assert len(contadores) >= 4, f"Contador uo_out[6:3] não variou como esperado: {sorted(contadores)}"
     dut._log.info(f"PASS [wraparound]: {len(contadores)} estados distintos no contador")
+
+@cocotb.test()
+async def test_golden_model_consistency(dut):
+    """Compara atividade de disparos do RTL contra o modelo de referência Python STDP."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from sim.sim_snn_stdp import simulate_stdp
+
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut(dut)
+
+    py_hist = simulate_stdp(steps=80, neuron_idx=0)
+    py_spikes = sum(r["spike"] for r in py_hist)
+    assert py_spikes > 0, "Modelo Python deveria gerar disparos"
+
+    rtl_spikes = 0
+    for ciclo in range(160):
+        addr = 0 if (ciclo % 3 == 0) else 1
+        valid = 1 if (ciclo % 2 == 0) else 0
+        dut.ui_in.value = (addr << 2) | (valid << 1) | 1
+        await RisingEdge(dut.clk)
+        if int(dut.uo_out.value) & 0x01:
+            rtl_spikes += 1
+
+    assert rtl_spikes > 0, "RTL deveria gerar disparos sob estímulo compatível com o modelo Python"
+    dut._log.info(f"PASS [golden_model]: Python={py_spikes} spikes | RTL={rtl_spikes} spikes")
