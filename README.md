@@ -1,29 +1,70 @@
 # NeuroChip SNN — Núcleo Neuromórfico (LIF + STDP + AER)
 
-Implementação completa em Verilog RTL de um processador neuromórfico baseado em **Spiking Neural Network (SNN)** com neurônios **LIF (Leaky Integrate-and-Fire)**, plasticidade sináptica **STDP**, roteamento **AER (Address-Event Representation)**, fluxo completo de **ASIC Sky130 (Tiny Tapeout `1×2`)**, **FPGA PnR (`iCE40` e `ECP5`)**, **layout PCB de bancada** e **dashboard interativo em Streamlit**.
+Implementação completa em Verilog RTL de um processador neuromórfico baseado em **Spiking Neural Network (SNN)** com 4 neurônios **LIF (*Leaky Integrate-and-Fire*)**, 8 sinapses com plasticidade **STDP (*Spike-Timing-Dependent Plasticity*)**, roteamento **AER (*Address-Event Representation*)**, proteção contra metaestabilidade (**sincronizador 2-FF**), **árbitro *round-robin***, telemetria de pesos em tempo real, fluxo completo de **ASIC Sky130 (Tiny Tapeout `1×2`)**, **FPGA PnR (`iCE40` e `ECP5`)**, **leiaute PCB de bancada** e **dashboard interativo em Streamlit**.
+
+- **Módulo Top-Level:** `tt_um_neurochip_snn`
+- **Repositório Principal:** `CLAUDEVANI/neurochip_snn`
+- **Repositório Oficial Tiny Tapeout:** `CLAUDEVANI/ttsky-neurochip-snn`
 
 ---
 
 ## 1. Resumo Técnico e Aprovação (Signoff)
 
+As métricas consolidadas são centralizadas em `docs/metrics.json` e consumidas dinamicamente pelo dashboard Streamlit e pelo gerador de relatório executivo em PDF (`docs/neurochip_snn_report_v1.0.0.pdf`).
+
 | Frente | Alvo / Ferramenta | Resultado Consolidado |
 | :--- | :--- | :--- |
-| **ASIC (Sky130 / OpenLane)** | Tiny Tapeout `1×2` (`tt_um_neurochip_snn`) | Área `161.0 × 225.76 µm` (`0.03635 mm²`), `4.058` células, **0 violações Magic DRC**, `WNS = 0.0 ns`, `TNS = 0.0 ns` @ **50 MHz** (`tt_um_neurochip_snn.gds` — 3.9 MB) |
-| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `572` LUT4, `172` FFs, `759/1280` LCs (`59%`), **`96.26 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
-| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `408` LUT4, `164` CCU2C, `172` FFs (`3%`), **`103.42 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
-| **Release & Submissão** | GitHub Release `v1.0.0` + `build/tt_submission/` | GDSII, bitstreams, métricas e pacote `build/tt_submission_1x2.tar.gz` prontos para o template oficial |
+| **ASIC (Sky130 / OpenLane)** | Tiny Tapeout `1×2` (`tt_um_neurochip_snn`) | Área `161,0 × 225,76 µm` (`0,03635 mm²`), `4.058` células físicas (`1.689` lógicas Yosys), **0 violações Magic DRC**, `WNS = 0,0 ns`, `TNS = 0,0 ns` @ **50 MHz** (`tt_um_neurochip_snn.gds` — 3,9 MB) |
+| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `572` LUT4, `172` FFs, `759/1280` LCs (`59%`), **`96,26 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
+| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `408` LUT4, `164` CCU2C, `172` FFs (`3%`), **`103,42 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
+| **Verificação RTL** | Cocotb + Icarus Verilog + pytest | **5/5 testes Cocotb aprovados** (nominal, reset *mid-burst*, *wraparound*, *golden model* Python e telemetria STDP) |
+| **Release & Submissão** | GitHub Release `v1.0.0` + `ttsky-neurochip-snn` | GDSII, bitstreams, métricas e pacote `build/tt_submission_1x2.tar.gz` sincronizados com o template oficial |
 
 ---
 
-## 2. Leiaute Físico do Silício (GDSII — Sky130 `1×2`)
+## 2. Fluxograma de Utilização do Chip
 
-![Layout Físico GDSII Sky130 1x2](docs/gds_die_layout.png)
+```mermaid
+flowchart TD
+    A([Início: Alimentação 5V -> 3,3V e Clock 50 MHz]) --> B[Habilitar Tile: ena = 1]
+    B --> C[Reset Assíncrono: manter rst_n = 0 e liberar para rst_n = 1]
+    C --> D[Ativar Núcleo: ui_in&#91;0&#93; = 1]
+    D --> E{Confirmar Status:<br/>uo_out&#91;7&#93; == 1?}
+    E -- Não --> C
+    E -- Sim --> F[Selecionar Canal AER de Entrada:<br/>ui_in&#91;2&#93; = 0 ou 1]
+    F --> G[Aplicar Pulso de Estímulo:<br/>ui_in&#91;1&#93;: 0 -> 1 -> 0]
+    G --> H[Sincronizador 2-FF + Detector de Borda<br/>Filtra metaestabilidade e gera pulso de 1 ciclo]
+    H --> I[Processamento Neuromórfico<br/>8 Sinapses STDP LTP/LTD + 4 Neurônios LIF]
+    I --> J{Houve Disparo<br/>de Neurônio?}
+    J -- Não --> F
+    J -- Sim --> K[Árbitro Round-Robin<br/>Enfileira e atende N0..N3 sem starvation]
+    K --> L[Leitura de Eventos AER:<br/>uo_out&#91;0&#93; valid, uo_out&#91;2:1&#93; addr, uo_out&#91;6:3&#93; spike_cnt]
+    K --> M[Telemetria de Pesos STDP em Tempo Real:<br/>Selecionar sinapse 0..7 em ui_in&#91;5:3&#93;<br/>Ler peso 8 bits em uio_out&#91;7:0&#93;]
+    L --> F
+    M --> F
+```
 
 ---
 
-## 3. Esquema Eletrônico e Leiaute PCB de Bancada
+## 3. Melhorias e Correções Implementadas no RTL
 
-![Layout PCB NeuroChip SNN](docs/esquema_eletronico_snn.svg)
+* **Sincronizador 2-FF + Detector de Borda (`rtl/tt_um_neurochip_snn.v`):** todas as entradas assíncronas (`ui_in[0]`, `ui_in[1]`, `ui_in[2]`) passam por registradores de sincronização de 2 estágios, e `ui_in[1]` possui detector de borda de subida de 1 ciclo para evitar disparos múltiplos por *bounce* ou pulsos longos.
+* **Árbitro *Round-Robin* (`rtl/aer_top.v`):** substitui a prioridade fixa por um ponteiro rotativo (`rr_ptr`), eliminando *starvation* do neurônio 3 em rajadas simultâneas.
+* **Telemetria de Pesos STDP (`rtl/snn_layer.v`, `rtl/aer_top.v`, `rtl/tt_um_neurochip_snn.v`):** multiplexador combinacional que expõe em tempo real qualquer um dos 8 pesos sinápticos (`w0` e `w1` de `N0` a `N3`, valores iniciais `[30, 45, 35, 40, 40, 35, 45, 30]`) em `uio_out[7:0]` (`uio_oe = 8'hFF`), selecionados via `ui_in[5:3]`.
+
+---
+
+## 4. Leiaute Físico do Silício (GDSII — Sky130 `1×2`)
+
+Exportado em **4K (`3840 × 3840` px)** via KLayout sem sobreposição de rótulos de texto. No dashboard Streamlit, também está disponível o **seletor interativo de 7 camadas Sky130** (`poly`, `li1`, `met1`, `via1`, `met2`, `via2`, `met3`) com zoom via Plotly.
+
+![Leiaute Físico GDSII Sky130 1x2](docs/gds_die_layout.png)
+
+---
+
+## 5. Esquema Eletrônico e Leiaute PCB de Bancada
+
+![Leiaute PCB NeuroChip SNN](docs/esquema_eletronico_snn.svg)
 
 ### Pinagem Principal (`tt_um_neurochip_snn`)
 
@@ -31,54 +72,74 @@ Implementação completa em Verilog RTL de um processador neuromórfico baseado 
 | :--- | :---: | :--- |
 | `clk` | Entrada | Clock principal (`50 MHz` ASIC / `12–25 MHz` FPGA) |
 | `rst_n` | Entrada | Reset assíncrono ativo em nível baixo (`SW_RST` + pull-up `R1 = 10 kΩ`) |
-| `ena` | Entrada | Habilitação do tile Tiny Tapeout (ligado em `+3.3V`) |
-| `ui_in[0]` | Entrada | `core_en` — habilita o núcleo SNN (`S0` + pull-down `R2 = 10 kΩ`) |
-| `ui_in[1]` | Entrada | `aer_in_valid` — pulso de evento AER (`S1` + pull-down `R3 = 10 kΩ`) |
-| `ui_in[2]` | Entrada | `aer_in_addr` — endereço do canal de entrada (`S2` + pull-down `R4 = 10 kΩ`) |
+| `ena` | Entrada | Habilitação do tile Tiny Tapeout (ligado em `+3,3 V`) |
+| `ui_in[0]` | Entrada | `core_en` — habilita o núcleo SNN, sincronizado 2-FF (`S0` + pull-down `R2 = 10 kΩ`) |
+| `ui_in[1]` | Entrada | `aer_in_valid` — pulso de evento AER, 2-FF + borda de subida (`S1` + pull-down `R3 = 10 kΩ`) |
+| `ui_in[2]` | Entrada | `aer_in_addr` — endereço do canal de entrada, sincronizado 2-FF (`S2` + pull-down `R4 = 10 kΩ`) |
+| `ui_in[5:3]` | Entrada | `weight_sel[2:0]` — seleciona qual das 8 sinapses STDP (`0` a `7`) será exibida em `uio_out` |
 | `uo_out[0]` | Saída | `aer_out_valid` — detecção de disparo (`R5 = 330 Ω` → `LED0`) |
 | `uo_out[2:1]` | Saída | `aer_out_addr[1:0]` — endereço do neurônio disparado (`R6..R7` → `LED1..LED2`) |
-| `uo_out[6:3]` | Saída | `spike_cnt[3:0]` — contador de disparos de 4 bits (`R8` → `LED3..LED6`) |
+| `uo_out[6:3]` | Saída | `spike_cnt[3:0]` — contador circular de disparos de 4 bits (`R8` → `LED3..LED6`) |
 | `uo_out[7]` | Saída | Situação `core_en` ativa (`R9 = 330 Ω` → `LED7`) |
+| `uio_out[7:0]` | Saída | `weight_out[7:0]` — valor atual (8 bits) do peso STDP selecionado (`uio_oe = 8'hFF`) |
 
 ### Lista de Materiais (BOM — Bancada / PCB)
 
 | Bloco | Componentes | Função |
 | :--- | :--- | :--- |
-| **Alimentação** | `U2` AMS1117-3.3, `C1` 10 µF, `C2` 10 µF, `C3` 100 nF, `R0` 330 Ω, `LED_PWR` | Regulação `5V → 3.3V`, filtragem, desacoplamento do CI e indicação de energia |
-| **Clock & Reset** | `X1` Oscilador 50 MHz CMOS 3.3V, `SW_RST`, `R1` 10 kΩ | Geração de clock e circuito de reset ativo-baixo |
+| **Alimentação** | `U2` AMS1117-3.3, `C1` 10 µF, `C2` 10 µF, `C3` 100 nF, `R0` 330 Ω, `LED_PWR` | Regulação `5 V → 3,3 V`, filtragem, desacoplamento do CI e indicação de energia |
+| **Clock & Reset** | `X1` Oscilador 50 MHz CMOS 3,3 V, `SW_RST`, `R1` 10 kΩ | Geração de clock e circuito de reset ativo-baixo |
 | **Entradas AER** | `S0`, `S1`, `S2` (chaves/botões) + `R2`, `R3`, `R4` (10 kΩ) | Injeção manual de estímulos AER com pull-down |
 | **Telemetria** | `LED0..LED7` + resistores limitadores `330 Ω` (`R5..R9`) | Visualização em tempo real de disparos, endereços e status |
-| **Depuração** | `J1` Barra de pinos 2.54 mm (`CLK, RST, UI0, UO0, 3V3, GND`) | Conexão direta para analisador lógico (Saleae / PulseView) |
+| **Depuração** | `J1` Barra de pinos 2,54 mm (`CLK, RST, UI0, UO0, 3V3, GND`) | Conexão direta para analisador lógico (Saleae / PulseView) |
 
 ---
 
-## 4. Dashboard Interativo (Streamlit — 6 Abas)
+## 6. Verificação Automatizada (Cocotb 5/5 + CI)
 
-O painel `sim/dashboard_snn.py` integra simulação SNN, análise de disparos, signoff físico (`metrics.csv` + `docs/gds_die_layout.png`), esquema PCB (`docs/esquema_eletronico_snn.svg`) e exportação de relatório técnico (`.md`).
+A suíte `tests/test_neurochip_cocotb.py` valida o RTL completo em Icarus Verilog:
+
+1. `test_neurochip_aer_spikes` — Ativação do núcleo e geração nominal de spikes AER.
+2. `test_reset_mid_burst` — Recuperação limpa após reset assíncrono durante rajada de eventos.
+3. `test_counter_wraparound` — Transição completa dos 16 estados do contador `uo_out[6:3]`.
+4. `test_golden_model_consistency` — Consistência entre o RTL e o modelo de referência Python (`sim/sim_snn_stdp.py`).
+5. `test_stdp_weight_telemetry` — Validação da leitura dos 8 pesos iniciais em `uio_out[7:0]` e evolução por aprendizado STDP após estímulo.
+
+---
+
+## 7. Dashboard Interativo (Streamlit) e Relatório PDF
+
+O painel `sim/dashboard_snn.py` (sem avisos de obsolescência, usando `width="stretch"`) integra simulação SNN, métricas dinâmicas de `docs/metrics.json`, visualizador GDSII 4K com seletor de 7 camadas Sky130 (`docs/gds_layers/`), esquema PCB (`docs/esquema_eletronico_snn.svg`) e exportação de relatório técnico.
 
 ```bash
 cd ~/neurochip_snn
 source .venv/bin/activate
-streamlit run sim/dashboard_snn.py
+./neurochip_snn.sh dashboard
+```
+
+Para regenerar o relatório executivo em PDF:
+```bash
+python3 scripts/generate_pdf_report.py
 ```
 
 ---
 
-## 5. Compilação, Simulação e Gravação em FPGA
+## 8. Compilação, Testes, FPGA e Submissão Tiny Tapeout
 
 ```bash
-# Simulação RTL, síntese e PnR completos (iCE40 + ECP5)
-./neurochip_snn.sh sim-all
-./neurochip_snn.sh synth-all
+# Ambiente virtual fixado (requirements-lock.txt)
+cd ~/neurochip_snn && source .venv/bin/activate
+
+# Bateria completa de validação (Python, Cocotb 5/5, CI e PnR iCE40/ECP5)
+pytest -v
+make -f tests/Makefile.cocotb && rm -rf sim_build results.xml
+./neurochip_snn.sh ci
 ./neurochip_snn.sh pnr-all
 
-# Gravação em hardware (com a placa conectada na USB)
+# Gravação em hardware FPGA (com a placa conectada na USB)
 iceprog build/neurochip_ice40.bin
 openFPGALoader -b <sua_placa_ecp5> build/neurochip_ecp5.bit
+
+# Sincronização com o repositório oficial do Tiny Tapeout
+./scripts/prepare_tt_repo.sh ~/ttsky-neurochip-snn
 ```
-
----
-
-## 6. Submissão Tiny Tapeout (`1×2`)
-
-O pacote `build/tt_submission_1x2.tar.gz` contém `info.yaml` (`tiles: "1x2"`, `top_module: "tt_um_neurochip_snn"`, `clock_hz: 50000000`), `src/` e `docs/info.md` prontos para extração na raiz do repositório criado a partir do template oficial (`TinyTapeout/ttsky-verilog-template`).
