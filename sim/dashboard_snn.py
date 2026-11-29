@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from sim.sim_snn_stdp import simulate_stdp
 
 ROOT = Path(__file__).resolve().parent.parent
