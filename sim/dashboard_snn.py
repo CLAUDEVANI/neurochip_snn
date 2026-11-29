@@ -6,7 +6,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
+from PIL import Image
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -311,7 +313,23 @@ with tab3:
 
     gds_img = ROOT / "docs" / "gds_die_layout.png"
     if gds_img.exists():
-        st.image(str(gds_img), caption="Leiaute Físico GDSII — Sky130 1×2 (tt_um_neurochip_snn)", use_container_width=True)
+        img = Image.open(gds_img)
+        fig_gds = px.imshow(img)
+        fig_gds.update_xaxes(showticklabels=False, showgrid=False, zeroline=False)
+        fig_gds.update_yaxes(showticklabels=False, showgrid=False, zeroline=False)
+        fig_gds.update_layout(
+            title="Leiaute Físico GDSII — Sky130 1×2 (Use o scroll ou selecione uma área para zoom)",
+            height=620,
+            margin=dict(l=0, r=0, t=40, b=0),
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            dragmode="zoom",
+        )
+        st.plotly_chart(
+            fig_gds,
+            use_container_width=True,
+            config={"scrollZoom": True, "displayModeBar": True},
+        )
     else:
         st.warning("Arquivo `docs/gds_die_layout.png` não encontrado.")
 
