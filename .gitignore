@@ -8,7 +8,8 @@ build/
 *.vcd
 *.dot
 *.svg
-*.out.agents/
+*.out
+.agents/
 .agents/
 sim_build/
 results.xml

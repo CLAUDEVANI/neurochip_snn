@@ -46,3 +46,8 @@ jobs:
           name: neurochip-snn-reports
           path: build/*.rpt
           if-no-files-found: warn
+
+      - name: Run Cocotb RTL Verification
+        run: |
+          make -f tests/Makefile.cocotb
+          rm -rf sim_build results.xml
