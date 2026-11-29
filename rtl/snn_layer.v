@@ -4,12 +4,16 @@ module snn_layer #(
     parameter WIDTH = 8,
     parameter V_TH  = 100
 )(
-    input  wire       clk,
-    input  wire       rst_n,
-    input  wire       en,
-    input  wire [1:0] spikes_in,
-    output wire [3:0] spikes_out
+    input  wire             clk,
+    input  wire             rst_n,
+    input  wire             en,
+    input  wire [1:0]       spikes_in,
+    output wire [3:0]       spikes_out,
+    input  wire [2:0]       weight_sel,
+    output reg  [WIDTH-1:0] weight_out
 );
+
+    wire [WIDTH-1:0] w_flat [0:7];
 
     genvar n;
     generate
@@ -19,7 +23,6 @@ module snn_layer #(
             wire [WIDTH:0]   syn_sum_ext;
             wire [WIDTH-1:0] syn_sum_sat;
             wire [WIDTH-1:0] v_mem_unused;
-            wire [WIDTH-1:0] w0_unused, w1_unused;
 
             // Sinapse 0 do neurônio n
             stdp_synapse #(
@@ -31,7 +34,7 @@ module snn_layer #(
                 .en(en),
                 .pre_spike(spikes_in[0]),
                 .post_spike(spikes_out[n]),
-                .weight(w0_unused),
+                .weight(w_flat[2*n]),
                 .syn_out(syn_out_0)
             );
 
@@ -45,7 +48,7 @@ module snn_layer #(
                 .en(en),
                 .pre_spike(spikes_in[1]),
                 .post_spike(spikes_out[n]),
-                .weight(w1_unused),
+                .weight(w_flat[2*n + 1]),
                 .syn_out(syn_out_1)
             );
 
@@ -68,5 +71,20 @@ module snn_layer #(
             );
         end
     endgenerate
+
+    // Mux combinacional para leitura dos 8 pesos STDP em tempo real
+    always @(*) begin
+        case (weight_sel)
+            3'd0: weight_out = w_flat[0];
+            3'd1: weight_out = w_flat[1];
+            3'd2: weight_out = w_flat[2];
+            3'd3: weight_out = w_flat[3];
+            3'd4: weight_out = w_flat[4];
+            3'd5: weight_out = w_flat[5];
+            3'd6: weight_out = w_flat[6];
+            3'd7: weight_out = w_flat[7];
+            default: weight_out = {WIDTH{1'b0}};
+        endcase
+    end
 
 endmodule

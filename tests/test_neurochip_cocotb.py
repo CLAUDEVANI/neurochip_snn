@@ -95,3 +95,34 @@ async def test_golden_model_consistency(dut):
 
     assert rtl_spikes > 0, "RTL deveria gerar disparos sob estímulo compatível com o modelo Python"
     dut._log.info(f"PASS [golden_model]: Python={py_spikes} spikes | RTL={rtl_spikes} spikes")
+
+@cocotb.test()
+async def test_stdp_weight_telemetry(dut):
+    """Valida leitura dos 8 pesos iniciais via uio_out[7:0] e alteração por aprendizado STDP."""
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut(dut)
+
+    assert int(dut.uio_oe.value) == 0xFF, f"uio_oe esperado 0xFF, obtido {hex(int(dut.uio_oe.value))}"
+
+    esperados = [30, 45, 35, 40, 40, 35, 45, 30]
+    for idx, exp in enumerate(esperados):
+        dut.ui_in.value = (idx << 3) | 1
+        await RisingEdge(dut.clk)
+        lido = int(dut.uio_out.value)
+        assert lido == exp, f"Sinapse {idx}: peso inicial esperado {exp}, obtido {lido}"
+
+    # Estimula a rede para disparar plasticidade STDP (LTP/LTD)
+    for ciclo in range(120):
+        addr = ciclo & 1
+        valid = 1 if (ciclo % 2 == 0) else 0
+        dut.ui_in.value = (0 << 3) | (addr << 2) | (valid << 1) | 1
+        await RisingEdge(dut.clk)
+
+    finais = []
+    for idx in range(8):
+        dut.ui_in.value = (idx << 3) | 1
+        await RisingEdge(dut.clk)
+        finais.append(int(dut.uio_out.value))
+
+    assert finais != esperados, f"Pesos STDP deveriam evoluir após estímulo: {finais}"
+    dut._log.info(f"PASS [stdp_telemetry]: iniciais={esperados} -> finais={finais}")

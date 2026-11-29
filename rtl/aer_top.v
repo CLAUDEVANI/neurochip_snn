@@ -9,7 +9,10 @@ module aer_top (
     input  wire       aer_in_addr,
     // Saída AER com fila de eventos pendentes
     output reg        aer_out_valid,
-    output reg  [1:0] aer_out_addr
+    output reg  [1:0] aer_out_addr,
+    // Telemetria de pesos STDP
+    input  wire [2:0] weight_sel,
+    output wire [7:0] weight_out
 );
 
     wire [1:0] spikes_in;
@@ -32,7 +35,9 @@ module aer_top (
         .rst_n(rst_n),
         .en(en),
         .spikes_in(spikes_in),
-        .spikes_out(spikes_out)
+        .spikes_out(spikes_out),
+        .weight_sel(weight_sel),
+        .weight_out(weight_out)
     );
 
     // Árbitro Round-Robin: seleciona 1 evento pendente por ciclo a partir de rr_ptr

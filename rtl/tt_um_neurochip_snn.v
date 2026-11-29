@@ -34,6 +34,7 @@ module tt_um_neurochip_snn (
     wire       aer_in_addr_sync;
     wire       aer_out_valid;
     wire [1:0] aer_out_addr;
+    wire [7:0] weight_out;
     reg  [3:0] spike_cnt;
 
     assign core_en            = ena & en_sync[1];
@@ -55,7 +56,9 @@ module tt_um_neurochip_snn (
         .aer_in_valid(aer_in_valid_pulse),
         .aer_in_addr(aer_in_addr_sync),
         .aer_out_valid(aer_out_valid),
-        .aer_out_addr(aer_out_addr)
+        .aer_out_addr(aer_out_addr),
+        .weight_sel(ui_in[5:3]),
+        .weight_out(weight_out)
     );
 
     always @(posedge clk or negedge rst_n) begin
@@ -68,11 +71,11 @@ module tt_um_neurochip_snn (
 
     assign uo_out  = {core_en, spike_cnt, aer_out_addr, aer_out_valid};
 
-    // Pinos bidirecionais mantidos em entrada / alta impedância
-    assign uio_out = 8'b00000000;
-    assign uio_oe  = 8'b00000000;
+    // Telemetria de pesos STDP em tempo real via uio_out[7:0] (seletor em ui_in[5:3])
+    assign uio_out = weight_out;
+    assign uio_oe  = 8'hFF;
 
     // Evita avisos de sinais não utilizados na síntese
-    wire _unused = &{ui_in[7:3], uio_in, 1'b0};
+    wire _unused = &{ui_in[7:6], uio_in, 1'b0};
 
 endmodule
