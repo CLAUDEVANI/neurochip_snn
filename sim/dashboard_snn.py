@@ -316,7 +316,7 @@ with tab3:
 
     modo_vis = st.radio(
         "Modo de visualização do silício",
-        ["Seletor de Camadas (li1, met1, met2, met3)", "Die Completo 4K (Todas as camadas)"],
+        ["Seletor de Camadas (poly, li1, met1, via1, met2, via2, met3)", "Die Completo 4K (Todas as camadas)"],
         horizontal=True,
     )
 
@@ -326,8 +326,8 @@ with tab3:
     if modo_vis.startswith("Seletor") and layers_dir.exists():
         camadas_sel = st.multiselect(
             "Camadas ativas (Sky130)",
-            options=["li1", "met1", "met2", "met3"],
-            default=["li1", "met1", "met2", "met3"],
+            options=["poly", "li1", "met1", "via1", "met2", "via2", "met3"],
+            default=["poly", "li1", "met1", "via1", "met2", "via2", "met3"],
         )
         if camadas_sel:
             comp = None
