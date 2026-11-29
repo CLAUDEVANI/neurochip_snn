@@ -26,20 +26,20 @@ As métricas consolidadas são centralizadas em `docs/metrics.json` e consumidas
 
 ```mermaid
 flowchart TD
-    A([Início: Alimentação 5V -> 3,3V e Clock 50 MHz]) --> B[Habilitar Tile: ena = 1]
-    B --> C[Reset Assíncrono: manter rst_n = 0 e liberar para rst_n = 1]
-    C --> D[Ativar Núcleo: ui_in&#91;0&#93; = 1]
-    D --> E{Confirmar Status:<br/>uo_out&#91;7&#93; == 1?}
-    E -- Não --> C
-    E -- Sim --> F[Selecionar Canal AER de Entrada:<br/>ui_in&#91;2&#93; = 0 ou 1]
-    F --> G[Aplicar Pulso de Estímulo:<br/>ui_in&#91;1&#93;: 0 -> 1 -> 0]
-    G --> H[Sincronizador 2-FF + Detector de Borda<br/>Filtra metaestabilidade e gera pulso de 1 ciclo]
-    H --> I[Processamento Neuromórfico<br/>8 Sinapses STDP LTP/LTD + 4 Neurônios LIF]
-    I --> J{Houve Disparo<br/>de Neurônio?}
-    J -- Não --> F
-    J -- Sim --> K[Árbitro Round-Robin<br/>Enfileira e atende N0..N3 sem starvation]
-    K --> L[Leitura de Eventos AER:<br/>uo_out&#91;0&#93; valid, uo_out&#91;2:1&#93; addr, uo_out&#91;6:3&#93; spike_cnt]
-    K --> M[Telemetria de Pesos STDP em Tempo Real:<br/>Selecionar sinapse 0..7 em ui_in&#91;5:3&#93;<br/>Ler peso 8 bits em uio_out&#91;7:0&#93;]
+    A(["Início: Alimentação 5V -> 3,3V e Clock 50 MHz"]) --> B["Habilitar Tile: ena = 1"]
+    B --> C["Reset Assíncrono: manter rst_n = 0 e liberar para rst_n = 1"]
+    C --> D["Ativar Núcleo: ui_in[0] = 1"]
+    D --> E{"Confirmar Status:<br/>uo_out[7] == 1?"}
+    E -- "Não" --> C
+    E -- "Sim" --> F["Selecionar Canal AER de Entrada:<br/>ui_in[2] = 0 ou 1"]
+    F --> G["Aplicar Pulso de Estímulo:<br/>ui_in[1]: 0 -> 1 -> 0"]
+    G --> H["Sincronizador 2-FF + Detector de Borda<br/>Filtra metaestabilidade e gera pulso de 1 ciclo"]
+    H --> I["Processamento Neuromórfico<br/>8 Sinapses STDP LTP/LTD + 4 Neurônios LIF"]
+    I --> J{"Houve Disparo<br/>de Neurônio?"}
+    J -- "Não" --> F
+    J -- "Sim" --> K["Árbitro Round-Robin<br/>Enfileira e atende N0..N3 sem starvation"]
+    K --> L["Leitura de Eventos AER:<br/>uo_out[0] valid, uo_out[2:1] addr, uo_out[6:3] spike_cnt"]
+    K --> M["Telemetria de Pesos STDP em Tempo Real:<br/>Selecionar sinapse 0..7 em ui_in[5:3]<br/>Ler peso 8 bits em uio_out[7:0]"]
     L --> F
     M --> F
 ```
