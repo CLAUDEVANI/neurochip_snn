@@ -1,8 +1,10 @@
 import hashlib
+import json
 from pathlib import Path
 from weasyprint import HTML
 
 ROOT = Path(__file__).resolve().parent.parent
+METRICS = json.loads((ROOT / 'docs/metrics.json').read_text(encoding='utf-8'))
 
 def sha256_file(path: Path) -> str:
     if not path.exists():

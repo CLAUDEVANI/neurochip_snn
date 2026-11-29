@@ -2,31 +2,69 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
 
-@cocotb.test()
-async def test_neurochip_aer_spikes(dut):
-    """Injeta pulsos AER (borda de subida) e valida ativação do núcleo e geração de spikes."""
-    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())  # 50 MHz
-
+async def reset_dut(dut):
     dut.ena.value = 1
     dut.rst_n.value = 0
     dut.ui_in.value = 0
     dut.uio_in.value = 0
     await Timer(100, unit="ns")
-
     dut.rst_n.value = 1
     await RisingEdge(dut.clk)
 
-    spikes_detectados = 0
+@cocotb.test()
+async def test_neurochip_aer_spikes(dut):
+    """Valida ativação do núcleo e geração de spikes AER sob pulsos de entrada."""
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut(dut)
+
+    spikes = 0
     for ciclo in range(120):
         addr = (ciclo // 6) & 1
-        valid_pulse = 1 if (ciclo % 2 == 0) else 0  # gera bordas de subida reais
-        dut.ui_in.value = (addr << 2) | (valid_pulse << 1) | 1
+        valid = 1 if (ciclo % 2 == 0) else 0
+        dut.ui_in.value = (addr << 2) | (valid << 1) | 1
         await RisingEdge(dut.clk)
-        uo = int(dut.uo_out.value)
-        if uo & 0x01:
-            spikes_detectados += 1
+        if int(dut.uo_out.value) & 0x01:
+            spikes += 1
 
     uo_final = int(dut.uo_out.value)
-    assert (uo_final >> 7) & 1 == 1, "Status core_en (uo_out[7]) deveria estar ativo"
-    assert spikes_detectados > 0, f"Esperava spikes > 0, obtido {spikes_detectados}"
-    dut._log.info(f"OK: {spikes_detectados} spikes AER validados em 120 ciclos (uo_out=0x{uo_final:02x})")
+    assert (uo_final >> 7) & 1 == 1, "core_en (uo_out[7]) deveria estar ativo"
+    assert spikes > 0, f"Esperava spikes > 0, obtido {spikes}"
+    dut._log.info(f"PASS [nominal]: {spikes} spikes em 120 ciclos (uo_out=0x{uo_final:02x})")
+
+@cocotb.test()
+async def test_reset_mid_burst(dut):
+    """Valida recuperação limpa após reset assíncrono durante rajada de eventos."""
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut(dut)
+
+    for ciclo in range(40):
+        dut.ui_in.value = ((ciclo & 1) << 2) | ((ciclo % 2) << 1) | 1
+        await RisingEdge(dut.clk)
+
+    # Dispara reset no meio da operação
+    dut.rst_n.value = 0
+    await Timer(40, unit="ns")
+    dut.rst_n.value = 1
+    await RisingEdge(dut.clk)
+
+    uo_pos_reset = int(dut.uo_out.value)
+    assert (uo_pos_reset & 0x01) == 0, f"Spike residual após reset: uo_out=0x{uo_pos_reset:02x}"
+    dut._log.info(f"PASS [reset_mid_burst]: saída limpa após reset (uo_out=0x{uo_pos_reset:02x})")
+
+@cocotb.test()
+async def test_counter_wraparound(dut):
+    """Valida estabilidade e transição do contador de saída uo_out[6:3] em rajada longa."""
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut(dut)
+
+    contadores = set()
+    for ciclo in range(250):
+        addr = (ciclo // 4) & 1
+        valid = 1 if (ciclo % 2 == 0) else 0
+        dut.ui_in.value = (addr << 2) | (valid << 1) | 1
+        await RisingEdge(dut.clk)
+        uo = int(dut.uo_out.value)
+        contadores.add((uo >> 3) & 0x0F)
+
+    assert len(contadores) >= 4, f"Contador uo_out[6:3] não variou como esperado: {sorted(contadores)}"
+    dut._log.info(f"PASS [wraparound]: {len(contadores)} estados distintos no contador")

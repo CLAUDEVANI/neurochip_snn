@@ -1,0 +1,36 @@
+{
+  "version": "v1.0.0",
+  "top_module": "tt_um_neurochip_snn",
+  "asic": {
+    "pdk": "Sky130",
+    "tiles": "1×2",
+    "width_um": 161.0,
+    "height_um": 225.76,
+    "area_mm2": 0.03635,
+    "cells_openlane": 4058,
+    "cells_yosys": 1689,
+    "clock_mhz": 50.0,
+    "wns_ns": 0.0,
+    "tns_ns": 0.0,
+    "drc_violations": 0
+  },
+  "fpga": {
+    "ice40": {
+      "lut4": 572,
+      "ffs": 172,
+      "lcs": "759/1280 (59%)",
+      "fmax_mhz": 96.26,
+      "target_mhz": 12.0,
+      "errors": 0
+    },
+    "ecp5": {
+      "lut4": 408,
+      "ccu2c": 164,
+      "ffs": 172,
+      "util": "3%",
+      "fmax_mhz": 103.42,
+      "target_mhz": 25.0,
+      "errors": 0
+    }
+  }
+}

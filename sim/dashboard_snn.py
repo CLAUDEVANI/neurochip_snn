@@ -1,3 +1,4 @@
+import json
 import re
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent.parent
+METRICS = json.loads((ROOT / 'docs/metrics.json').read_text(encoding='utf-8'))
 sys.path.insert(0, str(ROOT))
 from sim.sim_snn_stdp import simulate_stdp
 
