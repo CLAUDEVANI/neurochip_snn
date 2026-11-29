@@ -311,15 +311,46 @@ with tab3:
     c3.metric("Violações Magic DRC", "0", "Aprovado")
     c4.metric("Temporização @ 50 MHz", "WNS = 0,0 ns", "TNS = 0,0 ns")
 
+    layers_dir = ROOT / "docs" / "gds_layers"
     gds_img = ROOT / "docs" / "gds_die_layout.png"
-    if gds_img.exists():
-        img = Image.open(gds_img)
-        fig_gds = px.imshow(img)
+
+    modo_vis = st.radio(
+        "Modo de visualização do silício",
+        ["Seletor de Camadas (li1, met1, met2, met3)", "Die Completo 4K (Todas as camadas)"],
+        horizontal=True,
+    )
+
+    img_to_show = None
+    titulo_gds = "Leiaute Físico GDSII — Sky130 1×2 (Use o scroll ou selecione uma área para zoom)"
+
+    if modo_vis.startswith("Seletor") and layers_dir.exists():
+        camadas_sel = st.multiselect(
+            "Camadas ativas (Sky130)",
+            options=["li1", "met1", "met2", "met3"],
+            default=["li1", "met1", "met2", "met3"],
+        )
+        if camadas_sel:
+            comp = None
+            for cam in camadas_sel:
+                fp = layers_dir / f"{cam}.png"
+                if fp.exists():
+                    arr = np.asarray(Image.open(fp).convert("RGB"), dtype=np.uint8)
+                    comp = arr if comp is None else np.maximum(comp, arr)
+            if comp is not None:
+                img_to_show = comp
+                titulo_gds = f"Camadas ativas: {', '.join(camadas_sel)} (Zoom interativo)"
+        else:
+            st.info("Selecione ao menos uma camada acima para exibir o leiaute.")
+    elif gds_img.exists():
+        img_to_show = Image.open(gds_img)
+
+    if img_to_show is not None:
+        fig_gds = px.imshow(img_to_show)
         fig_gds.update_xaxes(showticklabels=False, showgrid=False, zeroline=False)
         fig_gds.update_yaxes(showticklabels=False, showgrid=False, zeroline=False)
         fig_gds.update_layout(
-            title="Leiaute Físico GDSII — Sky130 1×2 (Use o scroll ou selecione uma área para zoom)",
-            height=620,
+            title=titulo_gds,
+            height=640,
             margin=dict(l=0, r=0, t=40, b=0),
             paper_bgcolor="rgba(0,0,0,0)",
             plot_bgcolor="rgba(0,0,0,0)",
@@ -330,7 +361,7 @@ with tab3:
             use_container_width=True,
             config={"scrollZoom": True, "displayModeBar": True},
         )
-    else:
+    elif modo_vis.startswith("Die") and not gds_img.exists():
         st.warning("Arquivo `docs/gds_die_layout.png` não encontrado.")
 
 # ==============================================================================
