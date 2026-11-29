@@ -179,8 +179,8 @@ tab1, tab2, tab3, tab4 = st.tabs([
 # ==============================================================================
 with tab1:
     col_btn1, col_btn2 = st.columns(2)
-    run_aer = col_btn1.button("Executar Simulação AER (Sinal Real)", type="primary", use_container_width=True)
-    run_ml = col_btn2.button("Executar Simulação Multicamada (L1 → L2)", use_container_width=True)
+    run_aer = col_btn1.button("Executar Simulação AER (Sinal Real)", type="primary", width="stretch")
+    run_ml = col_btn2.button("Executar Simulação Multicamada (L1 → L2)", width="stretch")
 
     t_axis = np.linspace(0, 200, 200)
     signal = np.sin(2 * np.pi * t_axis / 50.0)
@@ -231,7 +231,7 @@ with tab1:
             x=sx_clip, y=[0] * len(sx_clip), mode="markers", name="Disparos AER (Saída)",
             marker=dict(color=WARN, symbol="line-ns-open", size=14),
         ))
-    st.plotly_chart(style_fig(fig_sig, "Sinal Elétrico, Eventos Delta (UP/DOWN) e Disparos AER", 330, "Ciclo", "Amplitude (pu)"), use_container_width=True)
+    st.plotly_chart(style_fig(fig_sig, "Sinal Elétrico, Eventos Delta (UP/DOWN) e Disparos AER", 330, "Ciclo", "Amplitude (pu)"), width="stretch")
 
     if run_ml:
         with st.spinner("Executando simulação multicamada..."):
@@ -250,7 +250,7 @@ with tab1:
                         if b == "1":
                             xs.append(ciclo); ys.append(f"L2-N{i}"); colors.append(ACCENT)
                 fig_ml = go.Figure(go.Scatter(x=xs, y=ys, mode="markers", marker=dict(color=colors, size=9, symbol="square")))
-                st.plotly_chart(style_fig(fig_ml, "Raster Multicamada (Propagação L1 → L2 — 8 Neurônios)", 290, "Ciclo", "Neurônio"), use_container_width=True)
+                st.plotly_chart(style_fig(fig_ml, "Raster Multicamada (Propagação L1 → L2 — 8 Neurônios)", 290, "Ciclo", "Neurônio"), width="stretch")
             else:
                 st.info("Log da simulação multicamada:\n```\n" + out[-1200:] + "\n```")
 
@@ -258,7 +258,7 @@ with tab1:
     fig_stdp = go.Figure()
     fig_stdp.add_trace(go.Scatter(x=df_stdp["ciclo"], y=df_stdp["w0"], name=f"Peso w0 (inicial {30+5*stdp_neuron})", line=dict(color=PRIMARY, width=2.5)))
     fig_stdp.add_trace(go.Scatter(x=df_stdp["ciclo"], y=df_stdp["w1"], name=f"Peso w1 (inicial {45-5*stdp_neuron})", line=dict(color=ACCENT, width=2.5)))
-    st.plotly_chart(style_fig(fig_stdp, f"Evolução dos Pesos Sinápticos STDP — Neurônio N{stdp_neuron}", 280, "Ciclo", "Peso (1..63)"), use_container_width=True)
+    st.plotly_chart(style_fig(fig_stdp, f"Evolução dos Pesos Sinápticos STDP — Neurônio N{stdp_neuron}", 280, "Ciclo", "Peso (1..63)"), width="stretch")
 
     st.markdown("#### Fluxo da Arquitetura de Hardware")
     st.graphviz_chart(
@@ -276,7 +276,7 @@ with tab1:
             A -> B -> C -> D -> E;
         }
         """,
-        use_container_width=True,
+        width="stretch",
     )
 
 # ==============================================================================
@@ -289,7 +289,7 @@ with tab2:
         {"Alvo": "FPGA iCE40 (nextpnr-ice40)", "Recursos": "572 LUT4 | 172 FFs | 759/1280 LCs (59%)", "Frequência": "96,26 MHz (Aprovado @ 12 MHz)", "Situação": "0 Erros"},
         {"Alvo": "FPGA ECP5 (nextpnr-ecp5)", "Recursos": "408 LUT4 | 164 CCU2C | 172 FFs (3%)", "Frequência": "103,42 MHz (Aprovado @ 25 MHz)", "Situação": "0 Erros"},
     ])
-    st.dataframe(df_fpga, use_container_width=True, hide_index=True)
+    st.dataframe(df_fpga, width="stretch", hide_index=True)
 
     fig_bar = go.Figure(go.Bar(
         x=["iCE40 (Alvo 12 MHz)", "ECP5 (Alvo 25 MHz)", "ASIC Sky130 (Alvo 50 MHz)"],
@@ -298,7 +298,7 @@ with tab2:
         text=["96,26 MHz", "103,42 MHz", "50,00 MHz"],
         textposition="auto",
     ))
-    st.plotly_chart(style_fig(fig_bar, "Frequência Máxima Validada por Alvo", 310, "", "MHz"), use_container_width=True)
+    st.plotly_chart(style_fig(fig_bar, "Frequência Máxima Validada por Alvo", 310, "", "MHz"), width="stretch")
 
 # ==============================================================================
 # ABA 3: FÍSICA & SIGNOFF (SKY130 1x2)
@@ -358,7 +358,7 @@ with tab3:
         )
         st.plotly_chart(
             fig_gds,
-            use_container_width=True,
+            width="stretch",
             config={"scrollZoom": True, "displayModeBar": True},
         )
     elif modo_vis.startswith("Die") and not gds_img.exists():
@@ -372,18 +372,18 @@ with tab4:
 
     svg_path = ROOT / "docs" / "esquema_eletronico_snn.svg"
     if svg_path.exists():
-        st.image(str(svg_path), caption="Esquema e Leiaute PCB Rev 1.1", use_container_width=True)
+        st.image(str(svg_path), caption="Esquema e Leiaute PCB Rev 1.1", width="stretch")
 
     st.markdown("### Lista de Materiais Única (`hardware/kicad/bom_jlcpcb.csv`)")
     bom_path = ROOT / "hardware" / "kicad" / "bom_jlcpcb.csv"
     if bom_path.exists():
-        st.dataframe(pd.read_csv(bom_path), use_container_width=True, hide_index=True)
+        st.dataframe(pd.read_csv(bom_path), width="stretch", hide_index=True)
 
     st.markdown("### Downloads de Engenharia")
     d1, d2 = st.columns(2)
     if svg_path.exists():
-        d1.download_button("Baixar Esquema PCB (.svg)", data=svg_path.read_bytes(), file_name="esquema_eletronico_snn.svg", mime="image/svg+xml", use_container_width=True)
+        d1.download_button("Baixar Esquema PCB (.svg)", data=svg_path.read_bytes(), file_name="esquema_eletronico_snn.svg", mime="image/svg+xml", width="stretch")
 
     pdf_path = ROOT / "docs" / "neurochip_snn_report_v1.0.0.pdf"
     if pdf_path.exists():
-        d2.download_button("Exportar Relatório Técnico Assinado (.pdf)", data=pdf_path.read_bytes(), file_name="neurochip_snn_report_v1.0.0.pdf", mime="application/pdf", use_container_width=True)
+        d2.download_button("Exportar Relatório Técnico Assinado (.pdf)", data=pdf_path.read_bytes(), file_name="neurochip_snn_report_v1.0.0.pdf", mime="application/pdf", width="stretch")
