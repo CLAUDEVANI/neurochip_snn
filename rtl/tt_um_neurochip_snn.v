@@ -12,17 +12,38 @@ module tt_um_neurochip_snn (
     input  wire       rst_n     // Reset ativo em nível baixo
 );
 
+    // Sincronizadores 2-FF para entradas assíncronas (evita metaestabilidade)
+    reg [1:0] en_sync;
+    reg [2:0] valid_sync;
+    reg [1:0] addr_sync;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            en_sync    <= 2'b00;
+            valid_sync <= 3'b000;
+            addr_sync  <= 2'b00;
+        end else begin
+            en_sync    <= {en_sync[0], ui_in[0]};
+            valid_sync <= {valid_sync[1:0], ui_in[1]};
+            addr_sync  <= {addr_sync[0], ui_in[2]};
+        end
+    end
+
     wire       core_en;
+    wire       aer_in_valid_pulse;
+    wire       aer_in_addr_sync;
     wire       aer_out_valid;
     wire [1:0] aer_out_addr;
     reg  [3:0] spike_cnt;
 
-    assign core_en = ena & ui_in[0];
+    assign core_en            = ena & en_sync[1];
+    assign aer_in_valid_pulse = valid_sync[1] & ~valid_sync[2]; // Borda de subida (1 ciclo)
+    assign aer_in_addr_sync   = addr_sync[1];
 
     // Mapeamento dos pinos do Tiny Tapeout:
-    // ui_in[0]    = en (enable do núcleo)
-    // ui_in[1]    = aer_in_valid
-    // ui_in[2]    = aer_in_addr
+    // ui_in[0]    = en (enable do núcleo, sincronizado)
+    // ui_in[1]    = aer_in_valid (sincronizado + detector de borda de subida)
+    // ui_in[2]    = aer_in_addr (sincronizado)
     // uo_out[0]   = aer_out_valid
     // uo_out[2:1] = aer_out_addr[1:0]
     // uo_out[6:3] = spike_cnt[3:0] (telemetria de disparos AER)
@@ -31,8 +52,8 @@ module tt_um_neurochip_snn (
         .clk(clk),
         .rst_n(rst_n),
         .en(core_en),
-        .aer_in_valid(ui_in[1]),
-        .aer_in_addr(ui_in[2]),
+        .aer_in_valid(aer_in_valid_pulse),
+        .aer_in_addr(aer_in_addr_sync),
         .aer_out_valid(aer_out_valid),
         .aer_out_addr(aer_out_addr)
     );
