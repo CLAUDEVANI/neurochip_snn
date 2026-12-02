@@ -1,38 +1,27 @@
+#!/usr/bin/env python3
+"""Gera o relatório técnico executivo em PDF (WeasyPrint) a partir de docs/metrics.json."""
+import argparse
 import hashlib
+import html as html_lib
 import json
 import sys
 from pathlib import Path
-from weasyprint import HTML
 
 ROOT = Path(__file__).resolve().parent.parent
-METRICS = json.loads((ROOT / 'docs/metrics.json').read_text(encoding='utf-8'))
-
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 from sim.rtl_hash import rtl_sha256  # noqa: E402
 
-A, ICE, ECP = METRICS["asic"], METRICS["fpga"]["ice40"], METRICS["fpga"]["ecp5"]
+REPORT_VERSION = "v1.0.0"
 
 
-def br(x, nd=2):
+def br(x: float, nd: int = 2) -> str:
     return f"{x:.{nd}f}".replace(".", ",")
 
 
-def br_int(n):
+def br_int(n: int) -> str:
     return f"{n:,}".replace(",", ".")
 
-
-# Frescura: compara o carimbo SHA-256 do RTL de cada seção com o RTL atual
-RTL_HASH = rtl_sha256()
-ASIC_STALE = A.get("rtl_sha256") != RTL_HASH
-FPGA_STALE = METRICS["fpga"].get("rtl_sha256") != RTL_HASH
-asic_tag = f" — RTL de {A.get('signoff_date', '?')}" if ASIC_STALE else ""
-stale_html = ""
-if ASIC_STALE:
-    stale_html += (f'<div class="warn"><strong>Atenção:</strong> as métricas ASIC (área, células, DRC e temporização) são do signoff de '
-                   f'{A.get("signoff_date", "?")} (commit {A.get("signoff_commit", "?")}). O RTL foi alterado depois (sincronizador 2-FF, '
-                   f'árbitro round-robin e telemetria de pesos) e o ASIC ainda não foi reendurecido.</div>')
-if FPGA_STALE:
-    stale_html += '<div class="warn"><strong>Atenção:</strong> as métricas FPGA foram geradas com um RTL diferente do atual.</div>'
 
 def sha256_file(path: Path) -> str:
     if not path.exists():
@@ -43,21 +32,65 @@ def sha256_file(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
-artifacts = [
-    ("Leiaute GDSII (PNG)", ROOT / "docs/gds_die_layout.png"),
-    ("Esquema PCB Rev 1.1 (SVG)", ROOT / "docs/esquema_eletronico_snn.svg"),
-    ("Bitstream FPGA iCE40", ROOT / "build/neurochip_ice40.bin"),
-    ("Bitstream FPGA ECP5", ROOT / "build/neurochip_ecp5.bit"),
-    ("Pacote Tiny Tapeout 1×2", ROOT / "build/tt_submission_1x2.tar.gz"),
-    ("GDSII Sky130", ROOT / "build/gds_artifacts/neurochip-snn-gdsii/tt_um_neurochip_snn.gds"),
-]
 
-rows = "\n".join(
-    f"<tr><td>{name}</td><td><code>{p.name}</code></td><td class='hash'><code>{sha256_file(p)}</code></td></tr>"
-    for name, p in artifacts
-)
+def _esc(val: object) -> str:
+    return html_lib.escape(str(val))
 
-html = f"""<!DOCTYPE html>
+
+def _img_block(path: Path, alt: str) -> str:
+    if not path.exists():
+        return f'<div class="warn">Imagem não encontrada: <code>{_esc(path.name)}</code>.</div>'
+    return f'<div class="img-box"><img src="{_esc(path.as_uri())}" alt="{_esc(alt)}"></div>'
+
+
+def _fpga_status(entry: dict) -> str:
+    status = "Aprovado" if entry["errors"] == 0 else "Falha de timing"
+    return f"{br(entry['fmax_mhz'])} MHz ({status} a {entry['target_mhz']:.0f} MHz)"
+
+
+def build_html(metrics: dict, rtl_hash: str, version: str = REPORT_VERSION) -> str:
+    asic = metrics["asic"]
+    ice = metrics["fpga"]["ice40"]
+    ecp = metrics["fpga"]["ecp5"]
+
+    asic_stale = asic.get("rtl_sha256") != rtl_hash
+    fpga_stale = metrics["fpga"].get("rtl_sha256") != rtl_hash
+    signoff_date = _esc(asic.get("signoff_date", "?"))
+    signoff_commit = _esc(asic.get("signoff_commit", "?"))
+    asic_tag = f" — RTL de {signoff_date}" if asic_stale else ""
+
+    stale_html = ""
+    if asic_stale:
+        stale_html += (
+            f'<div class="warn"><strong>Atenção:</strong> as métricas ASIC (área, células, DRC e temporização) '
+            f'são do signoff de {signoff_date} (commit {signoff_commit}). O RTL foi alterado depois '
+            f'(sincronizador 2-FF, árbitro round-robin e telemetria de pesos) e o ASIC ainda não foi reendurecido.</div>'
+        )
+    if fpga_stale:
+        stale_html += (
+            '<div class="warn"><strong>Atenção:</strong> as métricas FPGA foram geradas com um RTL diferente do atual.</div>'
+        )
+
+    artifacts = [
+        ("Leiaute GDSII (PNG)", ROOT / "docs/gds_die_layout.png"),
+        ("Esquema PCB Rev 1.1 (SVG)", ROOT / "docs/esquema_eletronico_snn.svg"),
+        ("Bitstream FPGA iCE40", ROOT / "build/neurochip_ice40.bin"),
+        ("Bitstream FPGA ECP5", ROOT / "build/neurochip_ecp5.bit"),
+        ("Pacote Tiny Tapeout 1×2", ROOT / "build/tt_submission_1x2.tar.gz"),
+        ("GDSII Sky130", ROOT / "build/gds_artifacts/neurochip-snn-gdsii/tt_um_neurochip_snn.gds"),
+    ]
+
+    rows = "\n".join(
+        f"<tr><td>{_esc(name)}</td><td><code>{_esc(p.name)}</code></td>"
+        f"<td class='hash'><code>{_esc(sha256_file(p))}</code></td></tr>"
+        for name, p in artifacts
+    )
+
+    ver_esc = _esc(version)
+    gds_html = _img_block(ROOT / "docs/gds_die_layout.png", "Leiaute Físico GDSII Sky130")
+    pcb_html = _img_block(ROOT / "docs/esquema_eletronico_snn.svg", "Esquema PCB Rev 1.1")
+
+    return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -66,7 +99,7 @@ html = f"""<!DOCTYPE html>
     size: A4;
     margin: 18mm 14mm 18mm 14mm;
     @bottom-left {{
-      content: "NeuroChip SNN (v1.0.0) — Relatório Técnico de Aprovação e Hardware";
+      content: "NeuroChip SNN ({ver_esc}) — Relatório Técnico de Aprovação e Hardware";
       font-family: sans-serif;
       font-size: 8pt;
       color: #64748B;
@@ -128,7 +161,7 @@ html = f"""<!DOCTYPE html>
 </head>
 <body>
   <div class="header">
-    <h1>NeuroChip SNN (v1.0.0) — Relatório Técnico de Aprovação e Hardware</h1>
+    <h1>NeuroChip SNN ({ver_esc}) — Relatório Técnico de Aprovação e Hardware</h1>
     <p><strong>Módulo Principal:</strong> tt_um_neurochip_snn &nbsp;|&nbsp; <strong>Arquitetura:</strong> LIF + STDP + AER &nbsp;|&nbsp; <strong>Alvo:</strong> Tiny Tapeout Sky130 (1×2)</p>
   </div>
   {stale_html}
@@ -136,23 +169,23 @@ html = f"""<!DOCTYPE html>
     <tr>
       <td class="kpi-card">
         <div class="kpi-label">Área Sky130 (1×2)</div>
-        <div class="kpi-val">{br(A['area_mm2'], 5)} mm²</div>
-        <div class="kpi-sub">{br(A['width_um'], 1)} × {br(A['height_um'])} µm</div>
+        <div class="kpi-val">{br(asic['area_mm2'], 5)} mm²</div>
+        <div class="kpi-sub">{br(asic['width_um'], 1)} × {br(asic['height_um'])} µm</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">Células Físicas</div>
-        <div class="kpi-val">{br_int(A['cells_openlane'])}</div>
-        <div class="kpi-sub">{br_int(A['cells_yosys'])} lógicas Yosys</div>
+        <div class="kpi-val">{br_int(asic['cells_openlane'])}</div>
+        <div class="kpi-sub">{br_int(asic['cells_yosys'])} lógicas Yosys</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">Magic DRC</div>
-        <div class="kpi-val">{A['drc_violations']} Violações</div>
-        <div class="kpi-sub">WNS = {br(A['wns_ns'], 1)} ns @ {A['clock_mhz']:.0f} MHz{asic_tag}</div>
+        <div class="kpi-val">{_esc(asic['drc_violations'])} Violações</div>
+        <div class="kpi-sub">WNS = {br(asic['wns_ns'], 1)} ns @ {asic['clock_mhz']:.0f} MHz{asic_tag}</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">FPGA ECP5</div>
-        <div class="kpi-val">{br(ECP['fmax_mhz'])} MHz</div>
-        <div class="kpi-sub">iCE40: {br(ICE['fmax_mhz'])} MHz</div>
+        <div class="kpi-val">{br(ecp['fmax_mhz'])} MHz</div>
+        <div class="kpi-sub">iCE40: {br(ice['fmax_mhz'])} MHz</div>
       </td>
     </tr>
   </table>
@@ -160,16 +193,16 @@ html = f"""<!DOCTYPE html>
   <h2>1. Métricas Consolidadas (ASIC e FPGA)</h2>
   <table class="data">
     <tr><th>Alvo</th><th>Recursos / Área</th><th>Frequência / Temporização</th><th>Situação</th></tr>
-    <tr><td>ASIC Sky130 ({A['tiles']})</td><td>{br(A['width_um'], 1)} × {br(A['height_um'])} µm | {br_int(A['cells_openlane'])} células</td><td>{A['clock_mhz']:.0f} MHz (WNS = {br(A['wns_ns'], 1)} ns, TNS = {br(A['tns_ns'], 1)} ns)</td><td>{A['drc_violations']} DRC{asic_tag}</td></tr>
-    <tr><td>FPGA iCE40</td><td>{ICE['lut4']} LUT4 | {ICE['ffs']} FFs | {ICE['lcs']} LCs</td><td>{br(ICE['fmax_mhz'])} MHz (Aprovado a {ICE['target_mhz']:.0f} MHz)</td><td>{ICE['errors']} Erros</td></tr>
-    <tr><td>FPGA ECP5</td><td>{ECP['lut4']} LUT4 | {ECP['ccu2c']} CCU2C | {ECP['ffs']} FFs</td><td>{br(ECP['fmax_mhz'])} MHz (Aprovado a {ECP['target_mhz']:.0f} MHz)</td><td>{ECP['errors']} Erros</td></tr>
+    <tr><td>ASIC Sky130 ({_esc(asic['tiles'])})</td><td>{br(asic['width_um'], 1)} × {br(asic['height_um'])} µm | {br_int(asic['cells_openlane'])} células</td><td>{asic['clock_mhz']:.0f} MHz (WNS = {br(asic['wns_ns'], 1)} ns, TNS = {br(asic['tns_ns'], 1)} ns)</td><td>{_esc(asic['drc_violations'])} DRC{asic_tag}</td></tr>
+    <tr><td>FPGA iCE40</td><td>{_esc(ice['lut4'])} LUT4 | {_esc(ice['ffs'])} FFs | {_esc(ice['lcs'])} LCs</td><td>{_fpga_status(ice)}</td><td>{_esc(ice['errors'])} Erros</td></tr>
+    <tr><td>FPGA ECP5</td><td>{_esc(ecp['lut4'])} LUT4 | {_esc(ecp['ccu2c'])} CCU2C | {_esc(ecp['ffs'])} FFs</td><td>{_fpga_status(ecp)}</td><td>{_esc(ecp['errors'])} Erros</td></tr>
   </table>
 
   <h2>2. Leiaute Físico GDSII (Sky130 1×2)</h2>
-  <div class="img-box"><img src="file://{(ROOT / 'docs/gds_die_layout.png').as_posix()}"></div>
+  {gds_html}
 
   <h2>3. Leiaute PCB de Bancada (Rev 1.1)</h2>
-  <div class="img-box"><img src="file://{(ROOT / 'docs/esquema_eletronico_snn.svg').as_posix()}"></div>
+  {pcb_html}
 
   <h2>4. Integridade Criptográfica dos Artefatos (SHA-256)</h2>
   <table class="data">
@@ -180,6 +213,37 @@ html = f"""<!DOCTYPE html>
 </html>
 """
 
-out_pdf = ROOT / "docs/neurochip_snn_report_v1.0.0.pdf"
-HTML(string=html, base_url=str(ROOT)).write_pdf(str(out_pdf))
-print(f"OK: PDF executivo gerado em {out_pdf}")
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--version", default=REPORT_VERSION, help="Versão exibida no relatório (padrão: v1.0.0)")
+    ap.add_argument(
+        "--output",
+        default="",
+        help="Caminho do PDF de saída (padrão: docs/neurochip_snn_report_<version>.pdf)",
+    )
+    args = ap.parse_args()
+
+    try:
+        from weasyprint import HTML
+    except (ImportError, OSError) as exc:
+        raise SystemExit(
+            f"ERRO ao carregar WeasyPrint: {exc}\n"
+            "Instale com `pip install weasyprint` e garanta as libs do sistema "
+            "(libpango-1.0-0, libcairo2, libgdk-pixbuf-2.0-0)."
+        ) from exc
+
+    metrics_path = ROOT / "docs" / "metrics.json"
+    if not metrics_path.exists():
+        raise SystemExit(f"Arquivo de métricas não encontrado: {metrics_path}")
+    metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+
+    html_doc = build_html(metrics, rtl_sha256(), version=args.version)
+    out_pdf = Path(args.output) if args.output else ROOT / f"docs/neurochip_snn_report_{args.version}.pdf"
+    out_pdf.parent.mkdir(parents=True, exist_ok=True)
+    HTML(string=html_doc, base_url=str(ROOT)).write_pdf(str(out_pdf))
+    print(f"OK: PDF executivo gerado em {out_pdf}")
+
+
+if __name__ == "__main__":
+    main()
