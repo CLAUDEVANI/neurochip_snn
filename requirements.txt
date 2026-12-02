@@ -1,5 +1,9 @@
-streamlit>=1.30.0
+streamlit>=1.49.0
+numpy>=1.26
 pandas>=2.0.0
+pillow>=10.0
 plotly>=5.18.0
 pytest>=8.0.0
-cocotb
+cocotb>=2.0
+# opcional (scripts/generate_pdf_report.py; requer as bibliotecas do sistema Pango/Cairo):
+# weasyprint>=60

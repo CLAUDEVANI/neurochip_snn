@@ -1,6 +1,6 @@
 import cocotb
 from cocotb.clock import Clock
-from cocotb.triggers import RisingEdge, Timer
+from cocotb.triggers import FallingEdge, RisingEdge, Timer
 
 async def reset_dut(dut):
     dut.ena.value = 1
@@ -69,32 +69,88 @@ async def test_counter_wraparound(dut):
     assert len(contadores) >= 4, f"Contador uo_out[6:3] não variou como esperado: {sorted(contadores)}"
     dut._log.info(f"PASS [wraparound]: {len(contadores)} estados distintos no contador")
 
+async def reset_dut_clean(dut):
+    """Reset determinístico: solta rst_n em uma borda de descida (sem race com o clock)."""
+    dut.ena.value = 1
+    dut.rst_n.value = 0
+    dut.ui_in.value = 0
+    dut.uio_in.value = 0
+    for _ in range(3):
+        await FallingEdge(dut.clk)
+    dut.rst_n.value = 1
+
+
 @cocotb.test()
 async def test_golden_model_consistency(dut):
-    """Compara atividade de disparos do RTL contra o modelo de referência Python STDP."""
+    """Compara o RTL com o modelo de referência (sim/snn_model.py), pino a pino e ciclo a ciclo.
+
+    Estímulo pseudo-aleatório com valid segurado, en/ena alternando e seletor de peso variando;
+    qualquer divergência em uo_out ou uio_out (pesos STDP) em qualquer ciclo reprova o teste.
+    """
+    import random
     import sys
     from pathlib import Path
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-    from sim.sim_snn_stdp import simulate_stdp
+    from sim.snn_model import ChipModel
 
     cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
-    await reset_dut(dut)
+    await reset_dut_clean(dut)
 
-    py_hist = simulate_stdp(steps=80, neuron_idx=0)
-    py_spikes = sum(r["spike"] for r in py_hist)
-    assert py_spikes > 0, "Modelo Python deveria gerar disparos"
+    rng = random.Random(1234)
+    model = ChipModel()
+    model.reset()
 
-    rtl_spikes = 0
-    for ciclo in range(160):
-        addr = 0 if (ciclo % 3 == 0) else 1
-        valid = 1 if (ciclo % 2 == 0) else 0
-        dut.ui_in.value = (addr << 2) | (valid << 1) | 1
+    en, ena, addr, hold = 1, 1, 0, 0
+    spikes = 0
+    ciclos = 3000
+    for i in range(ciclos):
+        if rng.random() < 0.02:
+            en ^= 1
+        if rng.random() < 0.003:
+            ena ^= 1
+        if hold:
+            hold -= 1
+            valid = 1
+        else:
+            valid = 1 if rng.random() < 0.45 else 0
+            if rng.random() < 0.03:
+                hold = rng.randint(3, 40)
+        if rng.random() < 0.25:
+            addr = rng.randint(0, 1)
+        ui = en | (valid << 1) | (addr << 2) | (rng.randint(0, 7) << 3) | (rng.randint(0, 3) << 6)
+
+        dut.ui_in.value = ui
+        dut.ena.value = ena
         await RisingEdge(dut.clk)
-        if int(dut.uo_out.value) & 0x01:
-            rtl_spikes += 1
+        await FallingEdge(dut.clk)
 
-    assert rtl_spikes > 0, "RTL deveria gerar disparos sob estímulo compatível com o modelo Python"
-    dut._log.info(f"PASS [golden_model]: Python={py_spikes} spikes | RTL={rtl_spikes} spikes")
+        uo, uio = int(dut.uo_out.value), int(dut.uio_out.value)
+        m_uo, m_uio = model.step(ui, ena)
+        assert (uo, uio) == (m_uo, m_uio), (
+            f"Divergência no ciclo {i}: RTL uo_out=0x{uo:02x} uio_out=0x{uio:02x} | "
+            f"modelo uo_out=0x{m_uo:02x} uio_out=0x{m_uio:02x}"
+        )
+        spikes += uo & 1
+
+    assert spikes > 20, f"Estímulo pouco expressivo: apenas {spikes} spikes AER"
+    dut._log.info(f"PASS [golden_model]: RTL == modelo em {ciclos} ciclos ({spikes} spikes AER)")
+
+
+@cocotb.test()
+async def test_held_valid_single_event(dut):
+    """ui_in[1] segurado em 1 (botão pressionado) deve gerar UM evento AER, não um por ciclo."""
+    cocotb.start_soon(Clock(dut.clk, 20, unit="ns").start())
+    await reset_dut_clean(dut)
+
+    dut.ui_in.value = 0b0000_0011  # en=1, valid=1 (permanece em 1)
+    spikes = 0
+    for _ in range(200):
+        await RisingEdge(dut.clk)
+        await FallingEdge(dut.clk)
+        spikes += int(dut.uo_out.value) & 1
+    assert spikes == 0, f"valid segurado gerou {spikes} spikes (esperado 0: 1 evento isolado não dispara)"
+    dut._log.info("PASS [held_valid]: valid segurado = 1 evento, 0 spikes")
+
 
 @cocotb.test()
 async def test_stdp_weight_telemetry(dut):

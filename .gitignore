@@ -8,8 +8,9 @@ build/
 *.vcd
 *.dot
 *.svg
+!docs/*.svg
 *.out
 .agents/
-.agents/
+.pytest_cache/
 sim_build/
 results.xml

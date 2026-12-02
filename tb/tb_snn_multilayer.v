@@ -35,12 +35,12 @@ module tb_snn_multilayer;
 
         // Injeta pulsos contínuos por 60 ciclos para propagar pelas duas camadas
         for (i = 0; i < 60; i = i + 1) begin
-            @(posedge clk);
+            @(negedge clk);
             spikes_in[0] = (i % 2 == 0);
             spikes_in[1] = (i % 3 == 0);
         end
 
-        @(posedge clk);
+        @(negedge clk);
         spikes_in = 2'b00;
         repeat (10) @(posedge clk);
 

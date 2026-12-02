@@ -23,17 +23,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y iverilog yosys
           python3 -m pip install --upgrade pip
-          pip install pytest numpy pandas plotly streamlit
+          pip install -r requirements.txt
 
       - name: Validate dashboard syntax & project constraints
         run: |
-          python3 -m py_compile sim/dashboard_snn.py
+          python3 -m py_compile sim/dashboard_snn.py sim/snn_model.py sim/sim_snn_stdp.py sim/encode_signal_aer.py
           test -f fpga/constraints_ice40.pcf
           test -f fpga/constraints_ecp5.lpf
           test -f info.yaml
           test -f rtl/config.json
 
-      - name: Run full simulation suite (sim-all)
+      - name: Run full simulation suite (sim-all, inclui Cocotb)
         run: ./neurochip_snn.sh sim-all
 
       - name: Run ASIC & FPGA synthesis (synth-all)
@@ -46,8 +46,3 @@ jobs:
           name: neurochip-snn-reports
           path: build/*.rpt
           if-no-files-found: warn
-
-      - name: Run Cocotb RTL Verification
-        run: |
-          make -f tests/Makefile.cocotb
-          rm -rf sim_build results.xml

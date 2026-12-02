@@ -20,3 +20,7 @@ LOCATE COMP "uo_out[4]" SITE "D1";
 LOCATE COMP "uo_out[5]" SITE "E2";
 LOCATE COMP "uo_out[6]" SITE "E1";
 LOCATE COMP "uo_out[7]" SITE "H3";
+
+# NOTA: ui_in[5:3] (weight_sel) e uio_out[7:0] (telemetria de pesos) ainda NÃO têm pino atribuído.
+# O nextpnr os posiciona automaticamente (--lpf-allow-unconstrained); atribua pinos antes de gravar na placa
+# se for usar a telemetria.

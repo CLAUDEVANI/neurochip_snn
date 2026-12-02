@@ -17,3 +17,7 @@ set_io uo_out[4]  99
 set_io uo_out[5]  44
 set_io uo_out[6]  45
 set_io uo_out[7]  47
+
+# NOTA: ui_in[5:3] (weight_sel) e uio_out[7:0] (telemetria de pesos) ainda NÃO têm pino atribuído.
+# O nextpnr os posiciona automaticamente (--pcf-allow-unconstrained); atribua pinos antes de gravar na placa
+# se for usar a telemetria.

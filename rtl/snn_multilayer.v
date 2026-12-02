@@ -23,7 +23,9 @@ module snn_multilayer #(
         .rst_n(rst_n),
         .en(en),
         .spikes_in(spikes_in),
-        .spikes_out(hidden_spikes)
+        .spikes_out(hidden_spikes),
+        .weight_sel(3'd0),
+        .weight_out()
     );
 
     // Pooling de eventos (agrupa pares de neurônios da Camada 1 para a Camada 2)
@@ -39,7 +41,9 @@ module snn_multilayer #(
         .rst_n(rst_n),
         .en(en),
         .spikes_in(l2_in),
-        .spikes_out(spikes_out)
+        .spikes_out(spikes_out),
+        .weight_sel(3'd0),
+        .weight_out()
     );
 
 endmodule

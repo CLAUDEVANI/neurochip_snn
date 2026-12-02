@@ -20,7 +20,9 @@ module tb_aer_real_signal;
         .aer_in_valid(aer_in_valid),
         .aer_in_addr(aer_in_addr),
         .aer_out_valid(aer_out_valid),
-        .aer_out_addr(aer_out_addr)
+        .aer_out_addr(aer_out_addr),
+        .weight_sel(3'd0),
+        .weight_out()
     );
 
     always #5 clk = ~clk;
@@ -37,12 +39,12 @@ module tb_aer_real_signal;
         en = 1;
 
         for (i = 0; i < 200; i = i + 1) begin
-            @(posedge clk);
+            @(negedge clk);
             aer_in_valid = stimuli[i][1];
             aer_in_addr  = stimuli[i][0];
         end
 
-        @(posedge clk);
+        @(negedge clk);
         aer_in_valid = 1'b0;
         repeat (10) @(posedge clk);
 

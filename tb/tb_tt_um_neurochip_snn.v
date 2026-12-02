@@ -28,6 +28,13 @@ module tb_tt_um_neurochip_snn;
     integer i;
     integer spikes_seen;
 
+    // Pesos iniciais do RTL: sinapse 2n = 30+5n, sinapse 2n+1 = 45-5n
+    function integer expected_w(input integer idx);
+        begin
+            expected_w = (idx % 2 == 0) ? (30 + 5 * (idx / 2)) : (45 - 5 * (idx / 2));
+        end
+    endfunction
+
     initial begin
         rst_n       = 0;
         ena         = 0;
@@ -36,8 +43,9 @@ module tb_tt_um_neurochip_snn;
         spikes_seen = 0;
 
         #25;
-        if (uio_oe !== 8'h00 || uio_out !== 8'h00) begin
-            $display("ERRO: uio_oe/uio_out devem ser 0!");
+        // uio_out = telemetria de pesos STDP (sinapse 0 selecionada por padrão: peso inicial 30)
+        if (uio_oe !== 8'hFF || uio_out !== 8'd30) begin
+            $display("ERRO: uio_oe deve ser FF e uio_out o peso inicial 30 (obtido oe=%02h out=%0d)", uio_oe, uio_out);
             $fatal(1);
         end
         if (uo_out !== 8'h00) begin
@@ -54,11 +62,23 @@ module tb_tt_um_neurochip_snn;
             $fatal(1);
         end
 
-        // Habilita o chip (ena=1) e envia rajada de eventos AER alternando canais 0 e 1
-        ena = 1;
-        for (i = 0; i < 40; i = i + 1) begin
+        // Telemetria: os 8 pesos iniciais devem sair em uio_out conforme ui_in[5:3]
+        for (i = 0; i < 8; i = i + 1) begin
             @(negedge clk);
-            ui_in = {5'b00000, i[0], 1'b1, 1'b1}; // addr=i[0], valid=1, en=1
+            ui_in = {2'b00, i[2:0], 3'b001}; // weight_sel=i, en=1
+            #1;
+            if (uio_out !== expected_w(i)) begin
+                $display("ERRO: peso inicial da sinapse %0d: esperado %0d, obtido %0d", i, expected_w(i), uio_out);
+                $fatal(1);
+            end
+        end
+
+        // Habilita o chip (ena=1) e envia pulsos AER (1 ciclo ligado, 1 desligado:
+        // cada subida de valid = 1 evento), trocando de canal a cada 2 pulsos
+        ena = 1;
+        for (i = 0; i < 120; i = i + 1) begin
+            @(negedge clk);
+            ui_in = {5'b00000, i[1], ~i[0], 1'b1}; // addr=i[1], valid=~i[0], en=1
             #1;
             if (uo_out[0] === 1'b1) begin
                 spikes_seen = spikes_seen + 1;
@@ -82,8 +102,28 @@ module tb_tt_um_neurochip_snn;
             $fatal(1);
         end
 
-        $display("PASS: Wrapper Tiny Tapeout validado! (spikes_seen=%0d, spike_cnt=%0d)",
-                 spikes_seen, uo_out[6:3]);
+        // ---------------------------------------------------------------
+        // Regressão: valid segurado em 1 (botão pressionado) deve gerar UM
+        // único evento AER, e não um por ciclo de clock.
+        // ---------------------------------------------------------------
+        @(negedge clk); ui_in = 8'b0000_0001; rst_n = 0;      // reset + valid=0
+        repeat (3) @(negedge clk);
+        rst_n = 1;
+        repeat (4) @(negedge clk);
+        spikes_seen = 0;
+        ui_in = 8'b0000_0011;                                   // en=1, valid=1 (fica em 1)
+        for (i = 0; i < 200; i = i + 1) begin
+            @(negedge clk);
+            #1;
+            if (uo_out[0] === 1'b1) spikes_seen = spikes_seen + 1;
+        end
+        if (spikes_seen != 0) begin
+            $display("ERRO: valid segurado em 1 gerou %0d spikes (esperado 0: 1 evento isolado nao dispara)",
+                     spikes_seen);
+            $fatal(1);
+        end
+
+        $display("PASS: Wrapper Tiny Tapeout validado! (pesos em uio_out, pulsos AER, valid segurado = 1 evento)");
         $finish;
     end
 

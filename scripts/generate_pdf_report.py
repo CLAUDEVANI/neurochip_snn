@@ -1,10 +1,38 @@
 import hashlib
 import json
+import sys
 from pathlib import Path
 from weasyprint import HTML
 
 ROOT = Path(__file__).resolve().parent.parent
 METRICS = json.loads((ROOT / 'docs/metrics.json').read_text(encoding='utf-8'))
+
+sys.path.insert(0, str(ROOT))
+from sim.rtl_hash import rtl_sha256  # noqa: E402
+
+A, ICE, ECP = METRICS["asic"], METRICS["fpga"]["ice40"], METRICS["fpga"]["ecp5"]
+
+
+def br(x, nd=2):
+    return f"{x:.{nd}f}".replace(".", ",")
+
+
+def br_int(n):
+    return f"{n:,}".replace(",", ".")
+
+
+# Frescura: compara o carimbo SHA-256 do RTL de cada seção com o RTL atual
+RTL_HASH = rtl_sha256()
+ASIC_STALE = A.get("rtl_sha256") != RTL_HASH
+FPGA_STALE = METRICS["fpga"].get("rtl_sha256") != RTL_HASH
+asic_tag = f" — RTL de {A.get('signoff_date', '?')}" if ASIC_STALE else ""
+stale_html = ""
+if ASIC_STALE:
+    stale_html += (f'<div class="warn"><strong>Atenção:</strong> as métricas ASIC (área, células, DRC e temporização) são do signoff de '
+                   f'{A.get("signoff_date", "?")} (commit {A.get("signoff_commit", "?")}). O RTL foi alterado depois (sincronizador 2-FF, '
+                   f'árbitro round-robin e telemetria de pesos) e o ASIC ainda não foi reendurecido.</div>')
+if FPGA_STALE:
+    stale_html += '<div class="warn"><strong>Atenção:</strong> as métricas FPGA foram geradas com um RTL diferente do atual.</div>'
 
 def sha256_file(path: Path) -> str:
     if not path.exists():
@@ -95,6 +123,7 @@ html = f"""<!DOCTYPE html>
   img {{ max-width: 94%; max-height: 310px; border: 1px solid #CBD5E1; border-radius: 4px; padding: 4px; background: #FFF; }}
   code {{ background: #E2E8F0; padding: 1px 4px; border-radius: 3px; font-size: 8.5pt; }}
   .hash code {{ font-size: 7pt; word-break: break-all; background: transparent; padding: 0; }}
+  .warn {{ background: #FFF7E0; border: 1px solid #F5B301; border-left: 5px solid #F5B301; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; font-size: 9pt; color: #5B4300; }}
 </style>
 </head>
 <body>
@@ -102,28 +131,28 @@ html = f"""<!DOCTYPE html>
     <h1>NeuroChip SNN (v1.0.0) — Relatório Técnico de Aprovação e Hardware</h1>
     <p><strong>Módulo Principal:</strong> tt_um_neurochip_snn &nbsp;|&nbsp; <strong>Arquitetura:</strong> LIF + STDP + AER &nbsp;|&nbsp; <strong>Alvo:</strong> Tiny Tapeout Sky130 (1×2)</p>
   </div>
-
+  {stale_html}
   <table class="kpi-grid">
     <tr>
       <td class="kpi-card">
         <div class="kpi-label">Área Sky130 (1×2)</div>
-        <div class="kpi-val">0,03635 mm²</div>
-        <div class="kpi-sub">161,0 × 225,76 µm</div>
+        <div class="kpi-val">{br(A['area_mm2'], 5)} mm²</div>
+        <div class="kpi-sub">{br(A['width_um'], 1)} × {br(A['height_um'])} µm</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">Células Físicas</div>
-        <div class="kpi-val">4.058</div>
-        <div class="kpi-sub">1.689 lógicas Yosys</div>
+        <div class="kpi-val">{br_int(A['cells_openlane'])}</div>
+        <div class="kpi-sub">{br_int(A['cells_yosys'])} lógicas Yosys</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">Magic DRC</div>
-        <div class="kpi-val">0 Violações</div>
-        <div class="kpi-sub">WNS = 0,0 ns @ 50 MHz</div>
+        <div class="kpi-val">{A['drc_violations']} Violações</div>
+        <div class="kpi-sub">WNS = {br(A['wns_ns'], 1)} ns @ {A['clock_mhz']:.0f} MHz{asic_tag}</div>
       </td>
       <td class="kpi-card">
         <div class="kpi-label">FPGA ECP5</div>
-        <div class="kpi-val">103,42 MHz</div>
-        <div class="kpi-sub">iCE40: 96,26 MHz</div>
+        <div class="kpi-val">{br(ECP['fmax_mhz'])} MHz</div>
+        <div class="kpi-sub">iCE40: {br(ICE['fmax_mhz'])} MHz</div>
       </td>
     </tr>
   </table>
@@ -131,9 +160,9 @@ html = f"""<!DOCTYPE html>
   <h2>1. Métricas Consolidadas (ASIC e FPGA)</h2>
   <table class="data">
     <tr><th>Alvo</th><th>Recursos / Área</th><th>Frequência / Temporização</th><th>Situação</th></tr>
-    <tr><td>ASIC Sky130 (1×2)</td><td>161,0 × 225,76 µm | 4.058 células</td><td>50 MHz (WNS = 0,0 ns, TNS = 0,0 ns)</td><td>0 DRC</td></tr>
-    <tr><td>FPGA iCE40</td><td>572 LUT4 | 172 FFs | 759/1280 LCs</td><td>96,26 MHz (Aprovado a 12 MHz)</td><td>0 Erros</td></tr>
-    <tr><td>FPGA ECP5</td><td>408 LUT4 | 164 CCU2C | 172 FFs</td><td>103,42 MHz (Aprovado a 25 MHz)</td><td>0 Erros</td></tr>
+    <tr><td>ASIC Sky130 ({A['tiles']})</td><td>{br(A['width_um'], 1)} × {br(A['height_um'])} µm | {br_int(A['cells_openlane'])} células</td><td>{A['clock_mhz']:.0f} MHz (WNS = {br(A['wns_ns'], 1)} ns, TNS = {br(A['tns_ns'], 1)} ns)</td><td>{A['drc_violations']} DRC{asic_tag}</td></tr>
+    <tr><td>FPGA iCE40</td><td>{ICE['lut4']} LUT4 | {ICE['ffs']} FFs | {ICE['lcs']} LCs</td><td>{br(ICE['fmax_mhz'])} MHz (Aprovado a {ICE['target_mhz']:.0f} MHz)</td><td>{ICE['errors']} Erros</td></tr>
+    <tr><td>FPGA ECP5</td><td>{ECP['lut4']} LUT4 | {ECP['ccu2c']} CCU2C | {ECP['ffs']} FFs</td><td>{br(ECP['fmax_mhz'])} MHz (Aprovado a {ECP['target_mhz']:.0f} MHz)</td><td>{ECP['errors']} Erros</td></tr>
   </table>
 
   <h2>2. Leiaute Físico GDSII (Sky130 1×2)</h2>

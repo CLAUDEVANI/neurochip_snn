@@ -17,7 +17,9 @@ module tb_aer_top;
         .aer_in_valid(aer_in_valid),
         .aer_in_addr(aer_in_addr),
         .aer_out_valid(aer_out_valid),
-        .aer_out_addr(aer_out_addr)
+        .aer_out_addr(aer_out_addr),
+        .weight_sel(3'd0),
+        .weight_out()
     );
 
     always #5 clk = ~clk;
@@ -35,12 +37,12 @@ module tb_aer_top;
 
         // Envia 25 eventos AER alternando entre entrada 0 e entrada 1
         for (i = 0; i < 25; i = i + 1) begin
-            @(posedge clk);
+            @(negedge clk);
             aer_in_valid = 1'b1;
             aer_in_addr  = (i % 3 == 0) ? 1'b1 : 1'b0;
         end
 
-        @(posedge clk);
+        @(negedge clk);
         aer_in_valid = 1'b0;
         repeat (5) @(posedge clk);
 

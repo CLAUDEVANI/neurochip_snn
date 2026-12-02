@@ -13,6 +13,11 @@ if [ -x "$VENV_DIR/bin/python" ]; then
     PYTHON_BIN="$VENV_DIR/bin/python"
 fi
 
+# Garante que cocotb-config/pytest/streamlit do venv sejam encontrados (ex.: pelo make do Cocotb)
+if [ -d "$VENV_DIR/bin" ]; then
+    PATH="$VENV_DIR/bin:$PATH"
+fi
+
 if [ -x "$VENV_DIR/bin/streamlit" ]; then
     STREAMLIT_BIN="$VENV_DIR/bin/streamlit"
 fi
@@ -33,6 +38,7 @@ Comandos disponíveis:
   sim-multi   Simula a rede neural multicamada (2 camadas)
   sim-corner  Executa testbench auto-verificável de corner cases
   sim-tt      Valida o wrapper Tiny Tapeout (pinout + telemetria)
+  sim-cocotb  Executa a suíte Cocotb (inclui comparação RTL x modelo de referência)
   sim-all     Executa todas as validações Python e simulações RTL
   synth-tt    Sintetiza tt_um_neurochip_snn no Yosys e salva relatório
   synth-multi Sintetiza snn_multilayer no Yosys e salva relatório
@@ -89,6 +95,16 @@ case "$cmd" in
         iverilog -o build/sim_tt rtl/lif_neuron.v rtl/stdp_synapse.v rtl/snn_layer.v rtl/aer_top.v rtl/tt_um_neurochip_snn.v tb/tb_tt_um_neurochip_snn.v
         vvp build/sim_tt
         ;;
+    sim-cocotb)
+        if ! command -v cocotb-config >/dev/null 2>&1; then
+            echo "ERRO: cocotb não encontrado. Instale com: pip install -r requirements.txt" >&2
+            exit 1
+        fi
+        rc=0
+        make -f tests/Makefile.cocotb || rc=$?
+        rm -rf sim_build results.xml
+        exit "$rc"
+        ;;
     sim-all)
         "$0" pytest
         "$0" sim-top
@@ -96,6 +112,7 @@ case "$cmd" in
         "$0" sim-multi
         "$0" sim-corner
         "$0" sim-tt
+        "$0" sim-cocotb
         ;;
     synth-tt)
         mkdir -p build

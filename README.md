@@ -14,11 +14,13 @@ As métricas consolidadas são centralizadas em `docs/metrics.json` e consumidas
 
 | Frente | Alvo / Ferramenta | Resultado Consolidado |
 | :--- | :--- | :--- |
-| **ASIC (Sky130 / OpenLane)** | Tiny Tapeout `1×2` (`tt_um_neurochip_snn`) | Área `161,0 × 225,76 µm` (`0,03635 mm²`), `4.058` células físicas (`1.689` lógicas Yosys), **0 violações Magic DRC**, `WNS = 0,0 ns`, `TNS = 0,0 ns` @ **50 MHz** (`tt_um_neurochip_snn.gds` — 3,9 MB) |
-| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `572` LUT4, `172` FFs, `759/1280` LCs (`59%`), **`96,26 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
-| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `408` LUT4, `164` CCU2C, `172` FFs (`3%`), **`103,42 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
-| **Verificação RTL** | Cocotb + Icarus Verilog + pytest | **5/5 testes Cocotb aprovados** (nominal, reset *mid-burst*, *wraparound*, *golden model* Python e telemetria STDP) |
+| **ASIC (Sky130 / OpenLane)** | Tiny Tapeout `1×2` (`tt_um_neurochip_snn`) | Área `161,0 × 225,76 µm` (`0,03635 mm²`), `4.058` células físicas (`1.689` lógicas Yosys), **0 violações Magic DRC**, `WNS = 0,0 ns`, `TNS = 0,0 ns` @ **50 MHz** (`tt_um_neurochip_snn.gds` — 3,9 MB). ⚠️ **Signoff de 25/11 (RTL `d1bae50`), anterior ao sincronizador 2-FF, ao round-robin e à telemetria de pesos: reexecutar o OpenLane e rodar `python3 scripts/update_metrics.py --asic-signed-off`.** |
+| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `641` LUT4, `181` FFs, `841/1280` LCs (`65%`), **`94,73 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
+| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `469` LUT4, `160` CCU2C, `181` FFs (`3%`), **`95,51 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
+| **Verificação RTL** | Cocotb + Icarus Verilog + pytest | **6/6 testes Cocotb aprovados** (nominal, reset *mid-burst*, *wraparound*, *golden model* cycle-accurate RTL × Python, `valid` segurado = 1 evento e telemetria STDP) |
 | **Release & Submissão** | GitHub Release `v1.0.0` + `ttsky-neurochip-snn` | GDSII, bitstreams, métricas e pacote `build/tt_submission_1x2.tar.gz` sincronizados com o template oficial |
+
+> **Sobre as métricas.** As métricas FPGA acima foram regeneradas para o RTL atual (Yosys 0.71 + nextpnr 0.11.1). A toolchain foi calibrada rodando o RTL anterior: as LCs do iCE40 reproduziram exatamente (759/1280) e a Fmax ficou a ~0,1% da reportada. O custo do sincronizador 2-FF + round-robin + telemetria de pesos foi de **+69 LUT4 (+12%) no iCE40**, e a Fmax caiu ~1,5% (iCE40) / ~7% (ECP5), ainda acima dos alvos de 12/25 MHz. Cada seção de `docs/metrics.json` carrega o SHA-256 do RTL com que foi gerada; o dashboard compara com o RTL atual e avisa quando estão defasadas.
 
 ---
 
@@ -51,6 +53,8 @@ flowchart TD
 * **Sincronizador 2-FF + Detector de Borda (`rtl/tt_um_neurochip_snn.v`):** todas as entradas assíncronas (`ui_in[0]`, `ui_in[1]`, `ui_in[2]`) passam por registradores de sincronização de 2 estágios, e `ui_in[1]` possui detector de borda de subida de 1 ciclo para evitar disparos múltiplos por *bounce* ou pulsos longos.
 * **Árbitro *Round-Robin* (`rtl/aer_top.v`):** substitui a prioridade fixa por um ponteiro rotativo (`rr_ptr`), eliminando *starvation* do neurônio 3 em rajadas simultâneas.
 * **Telemetria de Pesos STDP (`rtl/snn_layer.v`, `rtl/aer_top.v`, `rtl/tt_um_neurochip_snn.v`):** multiplexador combinacional que expõe em tempo real qualquer um dos 8 pesos sinápticos (`w0` e `w1` de `N0` a `N3`, valores iniciais `[30, 45, 35, 40, 40, 35, 45, 30]`) em `uio_out[7:0]` (`uio_oe = 8'hFF`), selecionados via `ui_in[5:3]`.
+* **Modelo de referência cycle-accurate (`sim/snn_model.py`):** espelha LIF, STDP, árbitro e wrapper; o Cocotb compara `uo_out` e `uio_out` do RTL com o modelo a cada ciclo (3000 ciclos pseudo-aleatórios, com `valid` segurado e `en`/`ena` alternando). O dashboard usa o mesmo modelo para plotar os pesos e exibe um selo de equivalência RTL × modelo.
+* **Testbenches determinísticos:** `tb_aer_top`, `tb_aer_real_signal` e `tb_snn_multilayer` passaram a aplicar estímulos na borda de descida do clock (antes havia *race* na borda de subida); os eventos de saída são os mesmos, deslocados em 1 ciclo.
 
 ---
 
@@ -95,15 +99,18 @@ Exportado em **4K (`3840 × 3840` px)** via KLayout sem sobreposição de rótul
 
 ---
 
-## 6. Verificação Automatizada (Cocotb 5/5 + CI)
+## 6. Verificação Automatizada (Cocotb 6/6 + pytest + CI)
 
 A suíte `tests/test_neurochip_cocotb.py` valida o RTL completo em Icarus Verilog:
 
 1. `test_neurochip_aer_spikes` — Ativação do núcleo e geração nominal de spikes AER.
 2. `test_reset_mid_burst` — Recuperação limpa após reset assíncrono durante rajada de eventos.
 3. `test_counter_wraparound` — Transição completa dos 16 estados do contador `uo_out[6:3]`.
-4. `test_golden_model_consistency` — Consistência entre o RTL e o modelo de referência Python (`sim/sim_snn_stdp.py`).
-5. `test_stdp_weight_telemetry` — Validação da leitura dos 8 pesos iniciais em `uio_out[7:0]` e evolução por aprendizado STDP após estímulo.
+4. `test_golden_model_consistency` — Compara `uo_out` e `uio_out` do RTL com o modelo cycle-accurate (`sim/snn_model.py`) em 3000 ciclos de estímulo pseudo-aleatório; qualquer divergência reprova.
+5. `test_held_valid_single_event` — `ui_in[1]` segurado em 1 (botão pressionado) gera um único evento AER, não um por ciclo.
+6. `test_stdp_weight_telemetry` — Validação da leitura dos 8 pesos iniciais em `uio_out[7:0]` e evolução por aprendizado STDP após estímulo.
+
+O `pytest` cobre o modelo, o codificador, o árbitro round-robin, as ferramentas de métricas e o dashboard (via `AppTest`, sem navegador). `./neurochip_snn.sh sim-all` executa tudo, inclusive o Cocotb (`sim-cocotb`), e é o que a CI roda.
 
 ---
 
@@ -117,9 +124,10 @@ source .venv/bin/activate
 ./neurochip_snn.sh dashboard
 ```
 
-Para regenerar o relatório executivo em PDF:
+Para regenerar o relatório executivo em PDF (os números vêm de `docs/metrics.json` e o aviso de defasagem é automático; a tabela de SHA-256 usa `build/`, então gere os artefatos antes):
 ```bash
-python3 scripts/generate_pdf_report.py
+./neurochip_snn.sh pnr-all && python3 scripts/update_metrics.py
+python3 scripts/generate_pdf_report.py   # requer weasyprint
 ```
 
 ---
@@ -130,11 +138,16 @@ python3 scripts/generate_pdf_report.py
 # Ambiente virtual fixado (requirements-lock.txt)
 cd ~/neurochip_snn && source .venv/bin/activate
 
-# Bateria completa de validação (Python, Cocotb 5/5, CI e PnR iCE40/ECP5)
+# Bateria completa de validação (pytest, Cocotb 6/6, CI e PnR iCE40/ECP5)
 pytest -v
-make -f tests/Makefile.cocotb && rm -rf sim_build results.xml
+./neurochip_snn.sh sim-cocotb
 ./neurochip_snn.sh ci
 ./neurochip_snn.sh pnr-all
+
+# Após alterar o RTL: atualizar as métricas FPGA a partir de build/*.rpt
+python3 scripts/update_metrics.py
+# Após reendurecer o ASIC no OpenLane (e atualizar a seção "asic" de docs/metrics.json): carimbar o RTL do signoff
+python3 scripts/update_metrics.py --asic-signed-off
 
 # Gravação em hardware FPGA (com a placa conectada na USB)
 iceprog build/neurochip_ice40.bin
