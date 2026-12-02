@@ -19,23 +19,23 @@
   },
   "fpga": {
     "ice40": {
-      "lut4": 641,
-      "ffs": 181,
-      "lcs": "841/1280 (65%)",
-      "fmax_mhz": 94.73,
+      "lut4": 11,
+      "ffs": 456,
+      "lcs": "822/1280 (64%)",
+      "fmax_mhz": 85.49,
       "target_mhz": 12.0,
       "errors": 0
     },
     "ecp5": {
-      "lut4": 469,
-      "ccu2c": 160,
-      "ffs": 181,
+      "lut4": 160,
+      "ccu2c": 14,
+      "ffs": 23,
       "util": "3%",
-      "fmax_mhz": 95.51,
+      "fmax_mhz": 97.58,
       "target_mhz": 25.0,
       "errors": 0
     },
     "rtl_sha256": "3f45967d8949f46fcccf11a0327bdbc59835cf48c727646094d7250fa82d52d6",
-    "toolchain": "Yosys 0.71 + nextpnr 0.11.1 (YoWASP); calibrado no RTL de 25/11: LCs iCE40 idênticas, Fmax ±0,1%"
+    "toolchain": "Yosys 0.52 (git sha1 fee39a3284c90249e1d9684cf6944ffbbcbb8f90); \"nextpnr-ice40\" -- Next Generation Place and Route (Version 0.9-3)"
   }
 }
