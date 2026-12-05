@@ -26,87 +26,96 @@ from sim.rtl_hash import rtl_sha256  # noqa: E402
 METRICS_PATH = ROOT / "docs" / "metrics.json"
 
 
-def _read_report(path: Path) -> str:
-    if not path.exists():
-        raise SystemExit(
-            f"Relatório não encontrado: {path}. Rode `./neurochip_snn.sh pnr-all` antes."
-        )
-    return path.read_text(encoding="utf-8", errors="replace")
-
-
 def _final_block(text: str) -> str:
     return text.rsplit("Printing statistics", 1)[-1]
 
 
-def _count(rx: str, text: str, label: str = "") -> int:
-    m = re.findall(rx, text)
-    if not m:
-        desc = f" ({label})" if label else ""
-        raise SystemExit(f"Campo não encontrado no relatório de síntese{desc}: padrão `{rx}`.")
-    return int(m[-1])
+def _cell_pairs(name_rx: str, text: str):
+    """Pares (nome, quantidade) das linhas do `stat` do Yosys.
+
+    Aceita os dois formatos já vistos: "NOME  N" (Yosys 0.52) e "N  NOME" (Yosys 0.71).
+    A linha é ancorada e só espaços/tabs separam os campos: com \\s o número da linha
+    anterior seria lido como se fosse da linha seguinte.
+    """
+    pat = rf"^[ \t]*(?:(\d+)[ \t]+({name_rx})|({name_rx})[ \t]+(\d+))[ \t]*$"
+    out = []
+    for n1, name1, name2, n2 in re.findall(pat, text, flags=re.MULTILINE):
+        out.append((name1 or name2, int(n1 or n2)))
+    return out
 
 
-def _fmax(report: str, label: str = "") -> tuple[float, str, float]:
+def _cell_count(name: str, text: str):
+    """Quantidade do tipo de célula ``name`` (valor da última ocorrência)."""
+    pairs = _cell_pairs(re.escape(name), text)
+    return pairs[-1][1] if pairs else None
+
+
+def _cells_sum(prefix: str, text: str):
+    """Soma das quantidades dos tipos de célula que começam com ``prefix`` (ex.: SB_DFF*)."""
+    pairs = _cell_pairs(rf"{re.escape(prefix)}\w*", text)
+    return sum(n for _, n in pairs) if pairs else None
+
+
+def _require(name: str, value):
+    if value is None:
+        raise SystemExit(
+            f"Não foi possível ler '{name}' dos relatórios de síntese (formato inesperado do Yosys?)"
+        )
+    return value
+
+
+def _fmax(report: str):
     m = re.findall(
         r"Max frequency for clock '[^']*': ([\d.]+) MHz \((PASS|FAIL) at ([\d.]+) MHz\)",
         report,
     )
     if not m:
-        desc = f" ({label})" if label else ""
         raise SystemExit(
-            f"Relatório de PnR{desc} sem linha 'Max frequency' (o place & route terminou?)."
+            "Relatório de PnR sem linha 'Max frequency' (o place & route terminou?)"
         )
     fmax, status, target = m[-1]
     return float(fmax), status, float(target)
 
 
-def _write_json_atomic(path: Path, data: dict) -> None:
-    payload = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
-    tmp_path = Path(tmp_name)
+def _write_json_atomic(path: Path, payload: dict) -> None:
+    """Grava JSON via arquivo temporário no mesmo diretório + os.replace."""
+    data = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, path)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(data)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_name, path)
     except Exception:
-        tmp_path.unlink(missing_ok=True)
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
         raise
 
 
 def parse_fpga(build: Path) -> dict:
-    s_ice = _final_block(_read_report(build / "synth_ice40.rpt"))
-    s_ecp = _final_block(_read_report(build / "synth_ecp5.rpt"))
-    p_ice = _read_report(build / "pnr_ice40.rpt")
-    p_ecp = _read_report(build / "pnr_ecp5.rpt")
+    s_ice = _final_block((build / "synth_ice40.rpt").read_text(encoding="utf-8"))
+    s_ecp = _final_block((build / "synth_ecp5.rpt").read_text(encoding="utf-8"))
+    p_ice = (build / "pnr_ice40.rpt").read_text(encoding="utf-8")
+    p_ecp = (build / "pnr_ecp5.rpt").read_text(encoding="utf-8")
 
-    f_ice, st_ice, tg_ice = _fmax(p_ice, "iCE40")
-    f_ecp, st_ecp, tg_ecp = _fmax(p_ecp, "ECP5")
-
-    lcs_matches = re.findall(r"ICESTORM_LC:\s+(\d+)/\s*(\d+)\s+(\d+)%", p_ice)
-    if not lcs_matches:
-        raise SystemExit("Relatório pnr_ice40.rpt sem linha 'ICESTORM_LC'.")
-    lcs = lcs_matches[-1]
-
-    util_matches = re.findall(r"TRELLIS_COMB:\s+\d+/\s*\d+\s+(\d+)%", p_ecp)
-    if not util_matches:
-        raise SystemExit("Relatório pnr_ecp5.rpt sem linha 'TRELLIS_COMB'.")
-    util = util_matches[-1]
-
+    f_ice, st_ice, tg_ice = _fmax(p_ice)
+    f_ecp, st_ecp, tg_ecp = _fmax(p_ecp)
+    lcs = re.findall(r"ICESTORM_LC:\s+(\d+)/\s*(\d+)\s+(\d+)%", p_ice)[-1]
+    util = re.findall(r"TRELLIS_COMB:\s+\d+/\s*\d+\s+(\d+)%", p_ecp)[-1]
     return {
         "ice40": {
-            "lut4": _count(r"(\d+)\s+SB_LUT4", s_ice, "iCE40 SB_LUT4"),
-            "ffs": sum(int(x) for x in re.findall(r"(\d+)\s+SB_DFF\w*", s_ice)),
+            "lut4": _require("iCE40 SB_LUT4", _cell_count("SB_LUT4", s_ice)),
+            "ffs": _require("iCE40 SB_DFF*", _cells_sum("SB_DFF", s_ice)),
             "lcs": f"{lcs[0]}/{lcs[1]} ({lcs[2]}%)",
             "fmax_mhz": f_ice,
             "target_mhz": tg_ice,
             "errors": 0 if st_ice == "PASS" and "ERROR:" not in p_ice else 1,
         },
         "ecp5": {
-            "lut4": _count(r"(\d+)\s+LUT4", s_ecp, "ECP5 LUT4"),
-            "ccu2c": _count(r"(\d+)\s+CCU2C", s_ecp, "ECP5 CCU2C"),
-            "ffs": _count(r"(\d+)\s+TRELLIS_FF", s_ecp, "ECP5 TRELLIS_FF"),
+            "lut4": _require("ECP5 LUT4", _cell_count("LUT4", s_ecp)),
+            "ccu2c": _require("ECP5 CCU2C", _cell_count("CCU2C", s_ecp)),
+            "ffs": _require("ECP5 TRELLIS_FF", _cell_count("TRELLIS_FF", s_ecp)),
             "util": f"{util}%",
             "fmax_mhz": f_ecp,
             "target_mhz": tg_ecp,
@@ -134,6 +143,7 @@ def main() -> None:
 
     if not METRICS_PATH.exists():
         raise SystemExit(f"Arquivo de métricas não encontrado: {METRICS_PATH}")
+
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     current = rtl_sha256()
 
