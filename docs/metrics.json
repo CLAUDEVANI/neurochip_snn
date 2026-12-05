@@ -19,17 +19,17 @@
   },
   "fpga": {
     "ice40": {
-      "lut4": 11,
-      "ffs": 456,
+      "lut4": 638,
+      "ffs": 181,
       "lcs": "822/1280 (64%)",
       "fmax_mhz": 85.49,
       "target_mhz": 12.0,
       "errors": 0
     },
     "ecp5": {
-      "lut4": 160,
-      "ccu2c": 14,
-      "ffs": 23,
+      "lut4": 469,
+      "ccu2c": 160,
+      "ffs": 181,
       "util": "3%",
       "fmax_mhz": 97.58,
       "target_mhz": 25.0,

@@ -15,12 +15,12 @@ As métricas consolidadas são centralizadas em `docs/metrics.json` e consumidas
 | Frente | Alvo / Ferramenta | Resultado Consolidado |
 | :--- | :--- | :--- |
 | **ASIC (Sky130 / OpenLane)** | Tiny Tapeout `1×2` (`tt_um_neurochip_snn`) | Área `161,0 × 225,76 µm` (`0,03635 mm²`), `4.058` células físicas (`1.689` lógicas Yosys), **0 violações Magic DRC**, `WNS = 0,0 ns`, `TNS = 0,0 ns` @ **50 MHz** (`tt_um_neurochip_snn.gds` — 3,9 MB). ⚠️ **Signoff de 25/11 (RTL `d1bae50`), anterior ao sincronizador 2-FF, ao round-robin e à telemetria de pesos: reexecutar o OpenLane e rodar `python3 scripts/update_metrics.py --asic-signed-off`.** |
-| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `641` LUT4, `181` FFs, `841/1280` LCs (`65%`), **`94,73 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
-| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `469` LUT4, `160` CCU2C, `181` FFs (`3%`), **`95,51 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
+| **FPGA iCE40** | Yosys + nextpnr-ice40 (14 pinos fixos) | `638` LUT4, `181` FFs, `822/1280` LCs (`64%`), **`85,49 MHz`** (Aprovado a 12 MHz) → `build/neurochip_ice40.bin` |
+| **FPGA ECP5** | Yosys + nextpnr-ecp5 (14 pinos fixos) | `469` LUT4, `160` CCU2C, `181` FFs (`3%`), **`97,58 MHz`** (Aprovado a 25 MHz) → `build/neurochip_ecp5.bit` |
 | **Verificação RTL** | Cocotb + Icarus Verilog + pytest | **6/6 testes Cocotb aprovados** (nominal, reset *mid-burst*, *wraparound*, *golden model* cycle-accurate RTL × Python, `valid` segurado = 1 evento e telemetria STDP) |
 | **Release & Submissão** | GitHub Release `v1.0.0` + `ttsky-neurochip-snn` | GDSII, bitstreams, métricas e pacote `build/tt_submission_1x2.tar.gz` sincronizados com o template oficial |
 
-> **Sobre as métricas.** As métricas FPGA acima foram regeneradas para o RTL atual (Yosys 0.71 + nextpnr 0.11.1). A toolchain foi calibrada rodando o RTL anterior: as LCs do iCE40 reproduziram exatamente (759/1280) e a Fmax ficou a ~0,1% da reportada. O custo do sincronizador 2-FF + round-robin + telemetria de pesos foi de **+69 LUT4 (+12%) no iCE40**, e a Fmax caiu ~1,5% (iCE40) / ~7% (ECP5), ainda acima dos alvos de 12/25 MHz. Cada seção de `docs/metrics.json` carrega o SHA-256 do RTL com que foi gerada; o dashboard compara com o RTL atual e avisa quando estão defasadas.
+> **Sobre as métricas.** As métricas FPGA acima foram regeneradas para o RTL atual com Yosys 0.52 e nextpnr-ice40 0.9-3 (`scripts/update_metrics.py`), a mesma toolchain das métricas anteriores. O sincronizador 2-FF + round-robin + telemetria de pesos custou **+66 LUT4 (+12%) no iCE40** (572 → 638) e a Fmax caiu ~11% no iCE40 (96,26 → 85,49 MHz) e ~6% no ECP5 (103,42 → 97,58 MHz), ainda acima dos alvos de 12/25 MHz. Cada seção de `docs/metrics.json` carrega o SHA-256 do RTL com que foi gerada; o dashboard compara com o RTL atual e avisa quando estão defasadas.
 
 ---
 
