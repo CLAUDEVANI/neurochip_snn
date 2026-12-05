@@ -1,6 +1,6 @@
 SIM ?= icarus
 TOPLEVEL_LANG ?= verilog
-VERILOG_SOURCES += $(PWD)/rtl/input_sync_edge.v $(PWD)/rtl/lif_neuron.v $(PWD)/rtl/stdp_synapse.v $(PWD)/rtl/snn_layer.v $(PWD)/rtl/aer_top.v $(PWD)/rtl/tt_um_neurochip_snn.v
+VERILOG_SOURCES ?= $(PWD)/rtl/lif_neuron.v $(PWD)/rtl/stdp_synapse.v $(PWD)/rtl/snn_layer.v $(PWD)/rtl/aer_top.v $(PWD)/rtl/tt_um_neurochip_snn.v
 TOPLEVEL = tt_um_neurochip_snn
 COCOTB_TEST_MODULES = test_neurochip_cocotb
 PYTHONPATH := $(PWD)/tests:$(PYTHONPATH)

@@ -1,7 +1,6 @@
 .PHONY: py pytest sim wave sim_top wave_top real_sim sim_multi synth synth_tt synth_multi schematic pnr_all ci dashboard clean
 
-PYTHON     ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
-RTL_SRCS    = rtl/lif_neuron.v rtl/stdp_synapse.v rtl/snn_layer.v rtl/aer_top.v
+RTL_SRCS = rtl/lif_neuron.v rtl/stdp_synapse.v rtl/snn_layer.v rtl/aer_top.v
 
 py:
 	./neurochip_snn.sh py
