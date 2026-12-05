@@ -221,6 +221,8 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
+
+    st.markdown('<meta name="google" content="notranslate">', unsafe_allow_html=True)
     st.markdown(CSS_CUSTOM, unsafe_allow_html=True)
 
     metrics_path = ROOT / "docs" / "metrics.json"
